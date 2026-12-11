@@ -2,16 +2,32 @@
 # vmagent scrape config → Grafana Cloud (remote_write lives on the command
 # line in docker-compose.yml; credentials never appear in this file).
 #
-# Interval decision: 20s as requested. Grafana Cloud Free meters ACTIVE
-# SERIES (limit 10k/month), which do NOT change with the scrape interval —
-# a 5s interval would fit the free tier but quadruple sample ingestion,
-# network and scrape load for a single low-traffic VPS with no practical
-# benefit. To tighten one target later, add `scrape_interval: 5s` under that
-# job only — vmagent supports per-job overrides.
-# scrape_timeout must stay shorter than the interval (10s < 20s).
+# Interval: 60s — SUPERSEDES the original "20s as requested": on 11 Dec 2026
+# the account hit Grafana Cloud's free-tier Metrics limit ("reached your free
+# tier limit"). Why 60s fixes that (grafana.com pricing + Metrics pricing
+# docs, both verified 11 Dec 2026):
+#   * the free plan is capped at 10k active series (series with a sample in
+#     the last 20 minutes), and
+#   * usage is rated as
+#         billable = max(active_series, total_DPM / included_DPM)
+#     at the 95th percentile over the billing period (DPM = data points per
+#     minute = series × 60/interval).
+# At the old 20s every series sent 3 DPM: with this stack's pre-trim
+# estimate (3.4k–7.6k active) that rated as ~10k–23k billable — over the cap
+# even where the series count itself fit. Published included-DPM values are
+# 1 or 4 (never below 1), so at 60s — exactly 1 DPM/series — the DPM term
+# can never exceed the series term and billable == active series; the cAdvisor
+# allowlist in docker-compose.yml then holds that series term near ~3k
+# (README §8).
+# 60s is also Grafana Cloud's own integration default, and no dashboard or
+# alert needs finer data: every query uses [5m]+ rate windows and every alert
+# `for:` value is minutes — resolution is unchanged in practice.
+# To override per target, add `scrape_interval: <n>` under that job — but
+# anything shorter than 60s multiplies the DPM term again.
+# scrape_timeout must stay shorter than the interval (10s < 60s).
 # ---------------------------------------------------------------------------
 global:
-  scrape_interval: 20s
+  scrape_interval: 60s
   scrape_timeout: 10s
   # Added by vmagent to every scraped series after relabeling (like
   # Prometheus), so anything queryable in Grafana Cloud carries:
@@ -40,8 +56,10 @@ scrape_configs:
     static_configs:
       - targets: ["127.0.0.1:9100"]
 
-  # Containers: per-container CPU/memory/network/filesystem, restarts
-  # (changes of container_start_time_seconds), OOM events, throttling.
+  # Containers: per-container CPU/memory/network, restarts (changes of
+  # container_start_time_seconds), OOM events, throttling. The exported
+  # metric families are allowlisted cAdvisor-side (--enable_metrics in
+  # docker-compose.yml) so this job stays a few hundred series.
   - job_name: cadvisor
     static_configs:
       - targets: ["127.0.0.1:8081"]

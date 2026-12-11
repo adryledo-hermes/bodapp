@@ -11,7 +11,7 @@ explicit, approval-gated exception documented in §4).
                        remote_write (basic auth, HTTPS)
    vmagent ──────────────────────────────────────────────▶  Grafana Cloud
    (host net, 127.0.0.1:8429)                              Prometheus free tier
-     │ scrapes every 20s (scrape_timeout 10s)                 │ dashboards,
+     │ scrapes every 60s (scrape_timeout 10s)                 │ dashboards,
      ├─ 127.0.0.1:9187   postgres_exporter (bridge net ─ postgres:5432,
      │                    via shared external network          alerts, external
      │                    `bodapp_default`, read-only role)    HTTP check
@@ -56,9 +56,9 @@ Key decisions and why:
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | the stack (vmagent + 3 exporters), loopback binds, healthchecks |
+| `docker-compose.yml` | the stack (vmagent + 3 exporters), loopback binds, healthchecks, cAdvisor metric allowlist (free-tier series budget) |
 | `docker-compose.statements.yml` | variant adding `--collector.stat_statements` (selected automatically once §4 succeeded) |
-| `vmagent.yml` | scrape jobs, 20s/10s intervals, `external_labels: environment=production, service=bodapp` |
+| `vmagent.yml` | scrape jobs, 60s/10s intervals, `external_labels: environment=production, service=bodapp` |
 | `monitoring.env.example` | template of the server-side root-owned `.env` (placeholders only) |
 | `setup-monitoring.sh` | idempotent deploy: preflight → .env → validate → up → health gates |
 | `setup-postgres-monitoring.sh` | DB-side: extension, bounded stats, read-only role, self-tests (§4) |
@@ -84,7 +84,7 @@ Key decisions and why:
 4. **Dashboard**: Grafana → Dashboards → New → Import → upload
    `grafana/bodapp-dashboard.json` → when prompted for the `DS_PROMETHEUS`
    data source pick your stack's default Prometheus. Panels show real data
-   after the first 20s scrape.
+   after the first 60s scrape.
 5. **External availability check** (independent of the VPS): Testing &
    synthetics → Checks → New → type **HTTP/HTTPS**:
    - URL `https://<your-domain>/healthz`, interval 10 min, 2 probes
@@ -201,31 +201,64 @@ daemon).
 Verified **by you, after the first production run** (needs your secrets +
 the VPS): remote_write actually landing (portal → Explore →
 `pg_up`, `up`, `node_load1` all returning data), dashboard panels rendering,
-alerts test-firing, external check reporting. **No claim of delivery to
+alerts test-firing, external check reporting, and the free-tier usage
+queries in §8. **No claim of delivery to
 Grafana Cloud is made until those queries return your data.**
 
-## 8. Series estimate (free tier = 10,000 active series)
+## 8. Series & DPM budget (free tier = 10k billable series, 14-day retention)
+
+Billing reality (grafana.com/pricing and the Grafana Cloud Metrics pricing
+docs, both verified 11 Dec 2026): the free plan is **10k active series per
+month** — a series with a sample in the last 20 minutes — and usage is rated
+as
+
+    billable = max(active_series, total_DPM / included_DPM)
+
+at the **95th percentile over the billing period**. DPM is data points per
+minute, i.e. `active_series × 60 / scrape_interval`. Every published
+included-DPM value is ≥ 1 (Pro: 1; contracted: 1 or 4 — the free plan's own
+value is not published, but even an implausible 0.5 would make the DPM term
+a small multiple of the ~3k series below, still under 10k). Consequences:
+
+- At the original **20s** (3 DPM/series) the DPM term was up to 3× the
+  series count: the pre-trim estimate (3.4k–7.6k active) rated as
+  **~10k–23k billable** — the "reached your free tier limit" state the
+  account hit on 11 Dec 2026, *even where active series alone would have
+  fit*. The pre-fix text here claimed the interval "doesn't change active
+  series so 20s fits" — true for the series term, wrong for the meter.
+- At **60s** (1 DPM/series, Grafana Cloud's own integration default) the
+  DPM term can never exceed the series term → **billable = active series**,
+  and only the series count can hit the cap. This is why `vmagent.yml`
+  ships 60s; every dashboard/alert query keeps working because all windows
+  are `[5m]+` rates and minute-scale `for:` values.
 
 | Source | Estimate | Assumptions |
 |---|---|---|
 | node_exporter | 600–900 | default collectors, 1 NIC, ~6 filesystems |
-| cAdvisor | 2,000–5,000 | ~9 containers × ~250–550 series (the widest uncertainty; one community sample measured ~1,843 `container_*` series for 2 containers + cgroup parents) |
+| cAdvisor | 400–700 | `--enable_metrics=cpu,memory,network,oom_event` allowlist × ~10 containers ≈ 45–65 series each; disk/diskIO/process/sched/app/… never export (was 2,000–5,000 exporting everything) |
 | postgres_exporter | 500–1,200 | stat_user_tables disabled; activity×states, 2 databases, locks×modes, roles; statements ≤500 when enabled |
 | Caddy | 150–400 | single site, histogram ≈16 buckets × few handler/code combos |
 | vmagent self | ~100–150 | scrape + remote_write instrumentation |
-| **Total** | **≈3,400–7,600** | **within 10k with ≥24% headroom** |
+| **Total** | **≈1,750–3,350** | **≈⅓ of the 10k cap; even a 2× worst-case overshoot fits** |
 
-Ingestion at 20s: ~170–380 samples/s (≈15–33 M/day, highly compressed by
-remote_write — tens of MB/day of network). **Interval analysis:** the free
-tier meters *active series*, which are identical at 20s and 5s — a 5s
-interval would *fit* the plan but quadruple scrape/ingest load for zero
-benefit at this traffic. 20s (the requested value) ships as configured and is
-changeable per target (`scrape_interval` under any job in `vmagent.yml`).
+Ingestion at 60s: ~30–60 samples/s (a few M/day before remote_write
+compression). The trim mechanism is the cAdvisor **allowlist at the source**
+(`docker-compose.yml`, semantics verified against v0.60.6's
+`cmd/cadvisor.go`), not relabeling after the fact.
 
-**After the first hour**, confirm actuals in Explore:
-`count by (job) ({environment="production", service="bodapp"})` — sum must
-stay < 10,000. If cAdvisor runs hot, trim it with `--disable_metrics` entries
-(cAdvisor's flag reference) in `docker-compose.yml`.
+**After the first hour**, verify in Explore (data source
+**grafanacloud-usage**):
+- `grafanacloud_instance_active_series` — must stay < 10,000; this is the
+  number that reacts within ~20 minutes of a change,
+- `grafanacloud_instance_samples_per_second * 60` — the DPM term;
+and in the Prometheus data source the per-source split:
+- `count by (job) ({environment="production", service="bodapp"})`.
+
+Judge the fix by **active series**, not by the month-to-date billable
+number: billable is the 95th percentile over the period (top ~5% of hours
+forgiven), so it lags a reduction until the period ends. If a source ever
+grows past budget, trim it at the source (cAdvisor `--enable_metrics`,
+postgres statements collector) — this table is the budget of record.
 
 ## 9. Security & known limitations
 

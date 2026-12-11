@@ -14,15 +14,19 @@
 #      introspected from the running postgres container's env
 #   4. validates with `docker compose config --quiet` — quiet on purpose, so
 #      resolved secrets can never appear in CI logs
-#   5. pulls the pinned images and brings the stack up
+#   5. pulls the pinned images and brings the stack up (force-recreating
+#      vmagent ONLY when vmagent.yml's content changed — a changed
+#      bind-mounted file does not make compose recreate the container, so
+#      without the check a new scrape config would never load)
 #   6. health gates, all host-side over loopback:
 #        - every exporter answers /metrics
 #        - Caddy serves caddy_http_* on 127.0.0.1:2019/metrics
 #        - vmagent's targets are up (≥4/5 jobs) and remote_write shows no
 #          auth/transport errors in its recent logs (credentials check)
 #        - every monitoring port binds 127.0.0.1 ONLY (public-internet test)
-#   7. prints the series-count query to verify the Grafana Cloud free-tier
-#      budget (10k active series) from the portal after the first hour
+#   7. prints the free-tier verification queries (README §8: active series +
+#      DPM from the grafanacloud-usage data source, per-job split from
+#      Prometheus) to run in the portal after the first hour
 #
 # It NEVER touches the app container, Caddy's config, the database container
 # or the app .env.  Called ONLY by .github/workflows/infra.yml (assets copied
@@ -64,6 +68,19 @@ done
 
 # --- 2. install files -------------------------------------------------------
 echo "==> [monitoring] installing into $MON_DIR"
+# vmagent.yml reaches the container as a bind mount, and compose does NOT
+# recreate a container when only the mounted file's CONTENT changes (the
+# mount spec is identical) — a changed scrape config (e.g. the 60s
+# free-tier interval) would silently keep running on the old one until
+# something else restarted vmagent. Hash the file BEFORE installing it so
+# step 5 can force-recreate only when the content actually changed.
+NEW_VMA_CONF="$(cksum < "$HERE/vmagent.yml")"
+OLD_VMA_CONF=""
+[ -f "$MON_DIR/vmagent.yml" ] && OLD_VMA_CONF="$(cksum < "$MON_DIR/vmagent.yml")"
+VMA_RECREATE=""
+if [ -n "$OLD_VMA_CONF" ] && [ "$NEW_VMA_CONF" != "$OLD_VMA_CONF" ]; then
+  VMA_RECREATE=1
+fi
 $SUDO install -d -m 0755 "$MON_DIR"
 $SUDO install -m 0644 "$HERE/docker-compose.yml" \
                       "$HERE/docker-compose.statements.yml" \
@@ -124,6 +141,14 @@ echo "==> [monitoring] pulling pinned images"
 docker compose "${FILES[@]}" pull -q
 echo "==> [monitoring] starting stack"
 docker compose "${FILES[@]}" up -d
+# A changed vmagent.yml (bind-mounted file) does not change the compose
+# service spec, so `up -d` alone leaves the OLD config running — recreate
+# vmagent explicitly when the content hash says it changed (first install
+# needs no recreate: the container was just created by the up above).
+if [ -n "${VMA_RECREATE:-}" ]; then
+  echo "    vmagent.yml content changed → force-recreating monitoring-vmagent to load it"
+  docker compose "${FILES[@]}" up -d --force-recreate vmagent
+fi
 
 # --- 6. health gates --------------------------------------------------------
 wait_http() { # url grep-pattern(optional) → 0 when healthy within 30s
@@ -177,7 +202,7 @@ fi
 if docker logs --since 3m monitoring-vmagent 2>&1 | grep -iE 'remoteWrite|remote_write' | grep -iE 'error|failed|401|403|denied|refused' >/dev/null 2>&1; then
   echo "    recent vmagent remote_write errors:" >&2
   docker logs --since 3m monitoring-vmagent 2>&1 | grep -iE 'remoteWrite|remote_write' | grep -iE 'error|failed|401|403|denied|refused' | tail -5 >&2
-  fail "vmagent cannot ship to Grafana Cloud — check GRAFANA_PROM_URL / _USER / _PASSWORD secrets"
+  fail "vmagent cannot ship to Grafana Cloud — check GRAFANA_PROM_URL / _USER / _PASSWORD secrets, or the free-tier metrics limit (portal → stack → Metrics usage: a limit rejection reads identically in these logs — README §8)"
 fi
 echo "    remote_write: no errors in the last 3m"
 
@@ -193,11 +218,17 @@ done
 echo "==> [monitoring] OK"
 docker ps --filter name=monitoring- --format '    {{.Names}}  {{.Status}}'
 cat <<'EOF'
-    Verify against the Grafana Cloud free tier (10k active series) after ~1h
-    in the portal's Explore (Prometheus datasource):
+    Verify against the Grafana Cloud free tier (10k billable series) after
+    ~1h in the portal's Explore:
+      grafanacloud-usage data source:
+        grafanacloud_instance_active_series            (must be < 10000;
+                                                        reacts within ~20 min)
+        grafanacloud_instance_samples_per_second * 60  (the DPM term)
+      Prometheus data source:
         count by (job) ({environment="production", service="bodapp"})
-    Total must stay under 10000; trim with cAdvisor's --disable_metrics or
-    per-target relabeling if it ever grows (see README.md).
+    At the 60s interval billable == active series (README §8 has the math).
+    If anything grows past budget, trim at the source: cAdvisor's
+    --enable_metrics allowlist in docker-compose.yml.
     Next: import deploy/monitoring/grafana/bodapp-dashboard.json and the
     alert rules from deploy/monitoring/grafana/alerts.md in the portal.
 EOF
