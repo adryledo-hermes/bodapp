@@ -8,7 +8,7 @@
 # block app traffic — no app service references these containers.
 #
 # Architecture (smallest viable — no local Prometheus, no local Grafana):
-#   vmagent             scrapes the four targets below every 20s and ships
+#   vmagent             scrapes the four targets below every 60s and ships
 #                       samples to Grafana Cloud over Prometheus remote_write
 #                       (the hosted metrics backend). Host network — see below.
 #   postgres_exporter   PostgreSQL health/connections/transactions/locks/
@@ -147,6 +147,24 @@ services:
       - /dev/disk/:/dev/disk:ro
     command:
       - --docker_only
+      # --- free-tier series budget (Grafana Cloud: 10k billable series) ----
+      # Explicit allowlist of exactly the metric groups the dashboard and
+      # alerts read: cpu (usage + cfs throttling panels), memory (working
+      # set), network (rx/tx), oom_event (OOM panel). cAdvisor was the
+      # stack's biggest series source — it exported every group by default
+      # (disk, diskIO, process, sched, app, cpuLoad, tcp/udp, …) and none
+      # of those are queried anywhere.
+      # Semantics verified against the pinned v0.60.6 itself, not recall:
+      # cmd/cadvisor.go does `if len(enableMetrics) > 0 { includedMetrics =
+      # enableMetrics }` — a non-empty --enable_metrics REPLACES the whole
+      # default set, so this list is the complete, deterministic selection.
+      # docs/storage/prometheus.md (tag v0.60.6) confirms the group
+      # spellings AND that container_start_time_seconds, container_spec_*
+      # and container_last_seen carry NO option parameter (always exported)
+      # — the restart derivation changes(container_start_time_seconds),
+      # spec panels and health queries keep working unchanged.
+      # Cost: ~45-65 series per container (README §8).
+      - --enable_metrics=cpu,memory,network,oom_event
     ports:
       # 8080 is Dozzle's loopback port on this host — cAdvisor gets 8081.
       - "127.0.0.1:8081:8080"
