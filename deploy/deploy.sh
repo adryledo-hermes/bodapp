@@ -27,8 +27,6 @@
 #   REPO_DIR - absolute path to the checked-out repo (default /opt/bodapp)
 #   BRANCH   - git branch to deploy (default main)
 #   APP_PORT - obsolete, ignored. The port is fixed at 3001.
-#   DEPLOY_BUILDER_CACHE - build cache kept after the pre-flight prune
-#                          (default 6GiB)
 #   DEPLOY_MIN_FREE_KB   - fail before building when / has less free space
 #                          (default 6291456 KiB = 6GiB; lower it on a small
 #                          volume rather than skipping the pre-flight)
@@ -64,8 +62,14 @@ chown -R 1001:1001 storage 2>/dev/null \
 # .next/standalone twice (app + migrate), so a full volume kills the build
 # minutes later with "no space left on device" (Dockerfile:73). Prune ONLY
 # reclaimable disk:
-#   - builder cache, capped at DEPLOY_BUILDER_CACHE so the next build still
-#     starts warm;
+#   - builder cache: ALL unused records (-a). Records shared with the
+#     existing images are docker's "active" set and survive this prune,
+#     so the next build still starts warm. (The old --keep-storage SIZE
+#     CAP pruned NOTHING whenever the cache sat below the cap — the
+#     exact no-op seen in the failed run: cache 5.37GB < 6GiB cap,
+#     0B reclaimed, gate tripped. Docker 29 also renamed that flag to
+#     --reserved-space with changed semantics, so we no longer pass any
+#     space flag: -a reclaim semantics are stable across versions.)
 #   - DANGLING (untagged) images only. The running image is tagged and the
 #     rollback snapshot (next step) reads it off the running container, so
 #     this can never take away the rollback target.
@@ -73,7 +77,7 @@ chown -R 1001:1001 storage 2>/dev/null \
 # the workflow run alone.
 echo "==> [deploy] disk before prune:"; df -h / | tail -1
 docker system df || true
-docker builder prune -af --keep-storage "${DEPLOY_BUILDER_CACHE:-6GiB}" || true
+docker builder prune -af || true
 docker image prune -f || true
 echo "==> [deploy] disk after prune:"; df -h / | tail -1
 docker system df || true
@@ -86,6 +90,8 @@ if [ "${AVAIL_KB:-0}" -lt "$MIN_FREE_KB" ]; then
   echo "    If 'docker system df' above shows little reclaimable, the space is held" >&2
   echo "    elsewhere (logs, volumes, other images) — clean it on the host, or lower" >&2
   echo "    DEPLOY_MIN_FREE_KB if the volume is genuinely smaller." >&2
+  echo "    Dangling volumes (manual review — never auto-deleted by this script):" >&2
+  docker volume ls -qf dangling=true 2>/dev/null | sed 's/^/      /' >&2 || true
   exit 1
 fi
 
