@@ -93,7 +93,7 @@ Email (SendPulse — validation / password recovery): [`src/lib/email/README.md`
   `tailscale serve --https=8443` (no funnel → nothing is public):
   `https://<host>.<tailnet>.ts.net:8443/`. Details:
   [`deploy/dozzle/README.md`](deploy/dozzle/README.md).
-- **Image:** multi-stage `Dockerfile` — `node:20-alpine`, webpack build
+- **Image:** multi-stage `Dockerfile` — `node:22-alpine`, webpack build
   (`next build --webpack`), Next.js standalone `server.js`, runs as non-root,
   listens on port **3001**, published **loopback-only** (`127.0.0.1:3001`).
 - **Compose:** `docker-compose.yml` stacks `postgres` (healthchecked) +
