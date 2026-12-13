@@ -3,6 +3,8 @@ import {
   RSVP_STATUS_VALUES,
   RSVP_STATUSES,
   allowedRsvpTransitions,
+  countAccommodationNeeds,
+  normalizeRsvpEntry,
   normalizeRsvpInput,
 } from "../../src/lib/rsvp";
 
@@ -35,6 +37,7 @@ describe("normalizeRsvpInput", () => {
       plusOneName: null,
       allergies: [],
       musicPrefs: [],
+      needsAccommodation: null,
     });
     expect(normalizeRsvpInput(undefined)).toEqual({
       id: "",
@@ -42,6 +45,7 @@ describe("normalizeRsvpInput", () => {
       plusOneName: null,
       allergies: [],
       musicPrefs: [],
+      needsAccommodation: null,
     });
   });
 
@@ -100,5 +104,51 @@ describe("allowedRsvpTransitions", () => {
 
   it("rejects an invalid next status", () => {
     expect(allowedRsvpTransitions("pending", "banana")).toBe(false);
+  });
+});
+
+describe("needsAccommodation normalisation", () => {
+  it("keeps true / false and maps anything else to null", () => {
+    expect(
+      normalizeRsvpEntry({ id: "g", needsAccommodation: true }).needsAccommodation
+    ).toBe(true);
+    expect(
+      normalizeRsvpEntry({ id: "g", needsAccommodation: false }).needsAccommodation
+    ).toBe(false);
+    expect(normalizeRsvpEntry({ id: "g" }).needsAccommodation).toBeNull();
+    expect(
+      normalizeRsvpEntry({ id: "g", needsAccommodation: "yes" }).needsAccommodation
+    ).toBeNull();
+  });
+});
+
+describe("countAccommodationNeeds", () => {
+  it("counts only confirmed guests and splits plus-one cases", () => {
+    const tally = countAccommodationNeeds([
+      { rsvpStatus: "confirmed", needsAccommodation: true, plusOneName: "Ana" },
+      { rsvpStatus: "confirmed", needsAccommodation: true, plusOneName: null },
+      { rsvpStatus: "confirmed", needsAccommodation: false, plusOneName: null },
+      { rsvpStatus: "confirmed", needsAccommodation: null, plusOneName: null },
+      { rsvpStatus: "pending", needsAccommodation: true, plusOneName: null },
+      { rsvpStatus: "declined", needsAccommodation: true, plusOneName: null },
+    ]);
+    expect(tally).toEqual({ yes: 2, yesWithPlusOne: 1, no: 1, unknown: 1 });
+  });
+
+  it("returns zeros for no rows", () => {
+    expect(countAccommodationNeeds([])).toEqual({
+      yes: 0,
+      yesWithPlusOne: 0,
+      no: 0,
+      unknown: 0,
+    });
+  });
+
+  it("ignores whitespace-only plus-one names", () => {
+    const tally = countAccommodationNeeds([
+      { rsvpStatus: "confirmed", needsAccommodation: true, plusOneName: "   " },
+    ]);
+    expect(tally.yes).toBe(1);
+    expect(tally.yesWithPlusOne).toBe(0);
   });
 });

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireSession, tenantWhere } from "@/lib/auth-guard";
 import InvitationsManager from "@/components/invitations/InvitationsManager";
+import { normalizeTemplateContent } from "@/lib/invitation";
 import { getLocale } from "@/lib/locale-server";
 import { translate } from "@/lib/i18n";
 
@@ -15,7 +16,7 @@ export default async function InvitacionesPage() {
 
   const locale = await getLocale();
 
-  const [invitations, guests, wedding] = await Promise.all([
+  const [invitations, guests, wedding, template] = await Promise.all([
     prisma.invitation.findMany({
       where: tenantWhere(auth.session),
       select: {
@@ -42,7 +43,15 @@ export default async function InvitacionesPage() {
       where: { id: auth.session.weddingId },
       select: { venue: true, slug: true },
     }),
+    prisma.invitationTemplate.findFirst({
+      where: tenantWhere(auth.session),
+      orderBy: { version: "desc" },
+      select: { content: true },
+    }),
   ]);
+
+  // Section visibility is template-level; the per-invitation preview honours it.
+  const templateContent = normalizeTemplateContent(template?.content);
 
   // Public base URL for building shareable invitation links (server env).
   const baseUrl = (
@@ -72,6 +81,7 @@ export default async function InvitacionesPage() {
         slug={wedding?.slug ?? ""}
         baseUrl={baseUrl}
         locale={locale}
+        templateSections={templateContent.sections}
       />
     </main>
   );

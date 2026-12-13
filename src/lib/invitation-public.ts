@@ -30,6 +30,8 @@ export interface InviteeGuest {
   rsvpStatus: string;
   tableId: string | null;
   notes: string | null;
+  /** Tri-state answer; older callers may omit it (treated as null). */
+  needsAccommodation?: boolean | null;
 }
 
 /** The redacted guest plate — only what the invitee themselves may see. */
@@ -43,6 +45,8 @@ export interface PublicGuest {
   plusOneAllowed: boolean;
   plusOneName: string | null;
   rsvpStatus: RsvpStatus;
+  /** true = needs a room, false = does not, null = not answered. */
+  needsAccommodation: boolean | null;
 }
 
 const SAFE_KEYS: (keyof PublicGuest)[] = [
@@ -55,6 +59,7 @@ const SAFE_KEYS: (keyof PublicGuest)[] = [
   "plusOneAllowed",
   "plusOneName",
   "rsvpStatus",
+  "needsAccommodation",
 ];
 
 /**
@@ -75,6 +80,7 @@ export function publicPlateOf(g: InviteeGuest): PublicGuest {
     plusOneAllowed: g.isChild ? false : g.plusOneAllowed,
     plusOneName: g.isChild ? null : g.plusOneName,
     rsvpStatus: isRsvpStatus(g.rsvpStatus) ? g.rsvpStatus : "pending",
+    needsAccommodation: g.needsAccommodation ?? null,
   };
   // Safety net: never let an unexpected key slip through.
   for (const key of Object.keys(plate) as (keyof PublicGuest)[]) {

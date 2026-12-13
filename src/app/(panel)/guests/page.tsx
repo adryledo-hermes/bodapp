@@ -5,6 +5,7 @@ import GuestBoard from "@/components/guests/GuestBoard";
 import type { GuestCardData } from "@/lib/guest-view";
 import { getLocale } from "@/lib/locale-server";
 import { plural, translate } from "@/lib/i18n";
+import { countAccommodationNeeds } from "@/lib/rsvp";
 
 export const dynamic = "force-dynamic";
 
@@ -39,6 +40,10 @@ export default async function GuestsPage() {
     table: g.table ? { id: g.table.id, label: g.table.name } : null,
   }));
 
+  const accommodation = countAccommodationNeeds(guests);
+  const answeredAccommodation =
+    accommodation.yes + accommodation.no + accommodation.unknown;
+
   return (
     <main className="mx-auto max-w-6xl p-4 sm:p-6">
       <header className="mb-6">
@@ -51,6 +56,16 @@ export default async function GuestsPage() {
             plural: plural(locale, "guest.count", cards.length),
           })}
         </p>
+        {answeredAccommodation > 0 && (
+          <p className="mt-1 text-sm text-slate-500">
+            {translate(locale, "p.guests.accommodation", {
+              yes: accommodation.yes,
+              no: accommodation.no,
+              unknown: accommodation.unknown,
+              withPlusOne: accommodation.yesWithPlusOne,
+            })}
+          </p>
+        )}
       </header>
       <GuestBoard guests={cards} locale={locale} />
     </main>

@@ -101,6 +101,9 @@ model Guest {
   plusOneAllowed      Boolean    @default(false)
   plusOneName         String?
   isChild             Boolean    @default(false)
+  // Tri-state accommodation answer given by the guest when RSVPing:
+  // true = needs a room, false = does not, null = not answered yet.
+  needsAccommodation  Boolean?
   rsvpStatus          RSVPStatus @default(pending)
   tableId             String?
   seatNumber          Int? // concrete seat at their table (seating map); null when unassigned/not numbered

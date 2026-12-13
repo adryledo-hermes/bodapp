@@ -237,6 +237,43 @@ export default function GuestCard({
                 )}
               </div>
             )}
+
+            {/* Accommodation — asked for every guest, hidden when declined */}
+            {!declined && (
+              <fieldset>
+                <legend className="mb-1.5 text-[11px] font-medium text-slate-600">
+                  {t("inv.accommodationQuestion")}
+                </legend>
+                <p className="mb-2 text-[11px] text-slate-400">
+                  {t("inv.accommodationHint")}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onUpdate(g.id, { needsAccommodation: true })}
+                    className={`${btnBase} ${
+                      draft.needsAccommodation === true
+                        ? "border-transparent text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                    style={draft.needsAccommodation === true ? { backgroundColor: primary } : undefined}
+                  >
+                    {t("inv.accommodationYes")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdate(g.id, { needsAccommodation: false })}
+                    className={`${btnBase} ${
+                      draft.needsAccommodation === false
+                        ? "border-transparent bg-red-500 text-white"
+                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                    }`}
+                  >
+                    {t("inv.accommodationNo")}
+                  </button>
+                </div>
+              </fieldset>
+            )}
           </div>
         )}
       </div>

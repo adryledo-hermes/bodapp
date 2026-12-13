@@ -37,9 +37,26 @@ describe("publicPlateOf", () => {
   it("redacts the guest phone", () => {
     expect(publicPlateOf(baseGuest)).not.toHaveProperty("phone");
   });
+
+  it("carries the accommodation answer (tri-state)", () => {
+    expect(publicPlateOf(sampleGuest({ needsAccommodation: true })).needsAccommodation).toBe(true);
+    expect(publicPlateOf(sampleGuest({ needsAccommodation: false })).needsAccommodation).toBe(false);
+    // Missing answer (older rows / fixtures) → null, never undefined.
+    expect(publicPlateOf(baseGuest).needsAccommodation).toBeNull();
+  });
 });
 
 describe("buildInvitationView", () => {
+  it("carries the template sections whitelist through untouched", () => {
+    const view = buildInvitationView({
+      wedding,
+      template: { sections: ["message", "rsvp"] },
+      invitation,
+      guests: [baseGuest],
+    });
+    expect(view.content.sections).toEqual(["message", "rsvp"]);
+  });
+
   it("fills new template defaults", () => {
     const view = buildInvitationView({ wedding, template: {}, invitation, guests: [baseGuest] });
     // titleA/B and venue come from Wedding, not the template
