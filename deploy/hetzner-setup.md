@@ -261,9 +261,20 @@ deploys rebuild only the `bodapp-app` container — Caddy is config-only
 - **Permission denied writing photos** → redo Step 5 (`chown -R 1001:1001 storage`).
 - **OTP not arriving** → verify Twilio creds + that `TWILIO_PHONE_NUMBER` is
   SMS-capable and Twilio account is not in trial-messaging sandbox mode.
-- **Out of memory during `next build`** → the image is built with the **webpack**
-  build (`next build --webpack`); build on a machine/CI with more RAM, or use a
-  Hetzner instance with swap. The built image runs fine on the 2GB CX22.
+- **Out of memory during `next build`** → the pipeline no longer builds on the
+  VPS. `deploy.yml` has two jobs: `build` compiles the image on the GitHub
+  runner (4 cores / 16 GB) and pushes it to GHCR, `deploy` pulls that tag and
+  swaps the container. If you build on the box by hand (`deploy.sh` without
+  `IMAGE_REF`) you are back on the old path: use a machine with more RAM or add
+  swap. The built image itself runs fine on the 2GB CX22.
+- **GHCR package visibility** → the image lives at
+  `ghcr.io/<owner>/<repo>` (tags `<sha>` and `latest`). For the VPS to pull it
+  anonymously the package must be **Public**: repo → Packages → `bodapp` →
+  Package settings → Change visibility → Public. Public packages are free and
+  unmetered. Until that is done, `deploy.sh` logs
+  `WARN — could not pull …` and falls back to a local build (slow, and the
+  memory spike is back). Optional secrets `GHCR_USER` + `GHCR_READ_TOKEN`
+  (fine-grained, `packages:read`) let a private package work instead.
 - **Rebuild after schema change** → edit schema → `npx prisma migrate dev` on
   your laptop → commit the migration → on the box `git pull`,
   `docker compose build && docker compose run --rm migrate && docker compose up -d`.

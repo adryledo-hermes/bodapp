@@ -3,7 +3,8 @@
 # ---------------------------------------------------------------------------
 # Bodapp — multi-stage Docker image
 #
-# Build            : docker compose build          (or docker build -t bodapp .)
+# Build            : CI (deploy.yml `build` job) → GHCR; the VPS pulls.
+#                    docker compose build still works for a local/manual run.
 # Generated client : npx prisma generate → src/generated/prisma
 # Build script     : npm run build = next build --webpack  (Turbopack OOM-kills
 #                    on the 1.9GB target box, so we pin the webpack build)
@@ -12,9 +13,14 @@
 #                    `migrate` service in docker-compose.yml).
 # ---------------------------------------------------------------------------
 
-FROM node:22-alpine AS base
+FROM node:22.22.3-alpine AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
+# Pin the npm CLI: the node:22 image still ships npm 10.x, which is out of
+# support and warns on every install. npm 12.2.3 requires node ^22.22.2 —
+# hence the pinned base tag above (22.22.3). Runtime stages keep the bundled
+# npm: nothing installs packages there.
+RUN npm install -g npm@12.2.3 && npm --version
 
 # ---------- Stage: deps ------------------------------------------------------
 # Install ALL dependencies (prod + dev). prisma is a devDependency, but we keep
@@ -45,7 +51,7 @@ RUN npx --no-install prisma generate
 RUN npm run build
 
 # ---------- Stage: runner ----------------------------------------------------
-FROM node:22-alpine AS runner
+FROM node:22.22.3-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1

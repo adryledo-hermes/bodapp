@@ -9,12 +9,23 @@
 # TAILSCALE_AUTHKEY, then SSH to the VPS **over Tailscale** (DEPLOY_HOST =
 # MagicDNS name or 100.x tailnet IP — the Hetzner firewall exposes SSH only
 # from the tailnet), write .env from a GitHub secret (PUBLIC_BASE_URL
-# derived from CADDY_DOMAIN), then run deploy/deploy.sh which fetches
-# latest code, builds the image WHILE the old container keeps serving,
-# applies prisma migrations, gracefully recreates ONLY the app container
-# (loopback 127.0.0.1:3001), gates on http://127.0.0.1:3001/healthz and
-# rolls the image back on failure. The runner logs out of the tailnet at
-# the end (ephemeral node — nothing persists between runs).
+# derived from CADDY_DOMAIN). The IMAGE IS BUILT ON THE GITHUB RUNNER by the
+# `build` job and pushed to GHCR (`ghcr.io/<owner>/<repo>:<sha>`); the VPS
+# never compiles — `next build` on a 1-vCPU / 1.9 GB box exhausted memory,
+# froze sshd and killed the deploy at exit 255. The `deploy` job then runs
+# deploy/deploy.sh, which fetches latest code, PULLS that image, applies the
+# prisma migrations, gracefully recreates ONLY the app container (loopback
+# 127.0.0.1:3001), gates on http://127.0.0.1:3001/healthz and rolls the image
+# back on failure. The runner logs out of the tailnet at the end (ephemeral
+# node — nothing persists between runs).
+#
+# Registry contract: the GHCR package must be PUBLIC (repo -> Packages ->
+# bodapp -> Package settings -> visibility). Public packages are free and
+# unmetered on the Free plan; the image contains no secrets (the build uses a
+# placeholder DATABASE_URL and the runtime stage gets everything from the
+# compose .env), and an anonymous pull needs no token on the VPS. If it is
+# still private, deploy.sh logs in with GHCR_USER/GHCR_TOKEN when provided,
+# and otherwise falls back to a local build with a loud warning.
 #
 # SCOPE: BUSINESS LOGIC ONLY (app image, migrations, container, .env). This
 # workflow never installs, reloads, restarts or verifies Caddy —
@@ -80,8 +91,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # -------------------------------------------------------------------------
+  # Build the production image on the GitHub runner (4 cores / 16 GB) and push
+  # it to GHCR. No environment secrets are read here: the Dockerfile builds
+  # with a placeholder DATABASE_URL and needs nothing else, which is exactly
+  # why this job can run in a public repo without exposing anything. The only
+  # credential is the ephemeral GITHUB_TOKEN (packages: write).
+  # -------------------------------------------------------------------------
+  build:
+    name: Build image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push
+        env:
+          IMAGE_REPO: ghcr.io/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          echo "==> building $IMAGE_REPO:$GITHUB_SHA"
+          docker build -t "$IMAGE_REPO:$GITHUB_SHA" -t "$IMAGE_REPO:latest" .
+          docker push "$IMAGE_REPO:$GITHUB_SHA"
+          docker push "$IMAGE_REPO:latest"
+          echo "==> pushed $IMAGE_REPO:$GITHUB_SHA (and :latest)"
+
   deploy:
     name: Deploy
+    needs: build
     runs-on: ubuntu-latest
     environment: prod   # reads secrets from Settings → Environments → prod
     # Fail fast: only deploy from the default branch so the `prod`
@@ -219,6 +262,11 @@ jobs:
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
           TS_IP: ${{ steps.ts.outputs.ts_ip }}
           BRANCH: ${{ github.event.inputs.branch || 'main' }}
+          # The image the build job just pushed. deploy.sh pulls it instead of
+          # running `next build` on the VPS.
+          IMAGE_REF: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          GHCR_USER: ${{ secrets.GHCR_USER }}
+          GHCR_TOKEN: ${{ secrets.GHCR_READ_TOKEN }}
         run: |
             # Plain HOST ssh — deliberately NOT appleboy/*-action: those run
             # inside bridge-networked containers where the tailnet route and
@@ -243,6 +291,9 @@ jobs:
               printf 'export REPO_URL=%q\n' "$REPO_URL"
               printf 'export CADDY_DOMAIN=%q\n' "$CADDY_DOMAIN"
               printf 'export BRANCH=%q\n' "$BRANCH"
+              printf 'export IMAGE_REF=%q\n' "$IMAGE_REF"
+              printf 'export GHCR_USER=%q\n' "$GHCR_USER"
+              printf 'export GHCR_TOKEN=%q\n' "$GHCR_TOKEN"
               cat <<'REMOTE_SCRIPT'
             set -euo pipefail
             REPO_DIR="${REPO_DIR:-/opt/bodapp}"
@@ -273,8 +324,11 @@ jobs:
             fi
 
             echo "==> running deploy script (app only) on $REPO_DIR (branch $BRANCH)"
+            echo "==> image: ${IMAGE_REF:-<built locally>}"
             cd "$REPO_DIR"
-            BRANCH="$BRANCH" bash deploy/deploy.sh
+            BRANCH="$BRANCH" IMAGE_REF="${IMAGE_REF:-}" \
+              GHCR_USER="${GHCR_USER:-}" GHCR_TOKEN="${GHCR_TOKEN:-}" \
+              bash deploy/deploy.sh
             # Infrastructure (Caddy / TLS) is a SEPARATE pipeline — see
             # .github/workflows/infra.yml. Nothing else runs here.
             REMOTE_SCRIPT
