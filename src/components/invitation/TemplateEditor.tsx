@@ -10,6 +10,7 @@ import {
   type TemplateContent,
 } from "@/lib/invitation";
 import { translate, type Locale } from "@/lib/i18n";
+import ColorField from "@/components/invitation/ColorField";
 
 interface TemplateEditorProps {
   initialContent: TemplateContent;
@@ -353,25 +354,21 @@ export default function TemplateEditor({
             <span className="mb-1 block text-sm font-medium text-slate-700">
               {t("tpl.colorsLabel")}
             </span>
-            <div className="flex items-center gap-4">
-              <label className="flex items-center gap-2 text-sm text-slate-600">
-                {t("tpl.primaryLabel")}
-                <input
-                  type="color"
-                  value={draft.primary}
-                  onChange={(e) => set("primary", e.target.value)}
-                  className="h-9 w-12 cursor-pointer rounded border border-slate-300"
-                />
-              </label>
-              <label className="flex items-center gap-2 text-sm text-slate-600">
-                {t("tpl.accentLabel")}
-                <input
-                  type="color"
-                  value={draft.accent}
-                  onChange={(e) => set("accent", e.target.value)}
-                  className="h-9 w-12 cursor-pointer rounded border border-slate-300"
-                />
-              </label>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <ColorField
+                label={t("tpl.primaryLabel")}
+                value={draft.primary}
+                onChange={(hex) => set("primary", hex)}
+                hexLabel={t("tpl.hexLabel")}
+                rgbLabel={t("tpl.rgbLabel")}
+              />
+              <ColorField
+                label={t("tpl.accentLabel")}
+                value={draft.accent}
+                onChange={(hex) => set("accent", hex)}
+                hexLabel={t("tpl.hexLabel")}
+                rgbLabel={t("tpl.rgbLabel")}
+              />
             </div>
           </div>
 

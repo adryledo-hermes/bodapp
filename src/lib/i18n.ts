@@ -341,6 +341,8 @@ export const messages: Record<Locale, Record<string, string>> = {
     "tpl.colorsLabel": "Colores",
     "tpl.primaryLabel": "Primario",
     "tpl.accentLabel": "Acento",
+    "tpl.hexLabel": "Hex",
+    "tpl.rgbLabel": "RGB",
     "tpl.bankLabel": "Cuenta bancaria (IBAN) para regalos",
     "tpl.bankHelp":
       "Aparecerá en el apartado \"Transferencia bancaria\" de la invitación pública.",
@@ -879,6 +881,8 @@ export const messages: Record<Locale, Record<string, string>> = {
     "tpl.colorsLabel": "Colors",
     "tpl.primaryLabel": "Primary",
     "tpl.accentLabel": "Accent",
+    "tpl.hexLabel": "Hex",
+    "tpl.rgbLabel": "RGB",
     "tpl.bankLabel": "Bank account (IBAN) for gifts",
     "tpl.bankHelp":
       "It will appear in the \"Bank transfer\" section of the public invitation.",
