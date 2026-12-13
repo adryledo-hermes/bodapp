@@ -3,10 +3,13 @@ import { prisma } from "@/lib/db";
 import { requireSession, tenantWhere } from "@/lib/auth-guard";
 import { z } from "zod";
 import { buildAcceptedPhones } from "@/lib/invitations";
+import { pickTemplate } from "@/lib/invitation-template-pick";
 
 const createSchema = z.object({
   title: z.string().min(1, "Título requerido").max(120),
   guestIds: z.array(z.string().min(1)).min(1, "Elige al menos un invitado"),
+  /** Template the new invitation renders. Falls back to the wedding's first. */
+  templateId: z.string().uuid().optional(),
 });
 
 /**
@@ -72,31 +75,20 @@ export async function POST(req: Request) {
     );
   }
 
-  // A new invitation starts from the published TEMPLATE (frame, image, copy)
-  // and adds the guests' names as titleA/titleB — so every invitation is the
-  // template personalised with who it goes to.
-  const template = await prisma.invitationTemplate.findFirst({
+  // The invitation renders the template it points at (chosen in the panel);
+  // text is NOT copied here, so template edits reach it live unless the couple
+  // later edits this invitation by hand.
+  const templates = await prisma.invitationTemplate.findMany({
     where: { weddingId: auth.session.weddingId },
-    orderBy: { version: "desc" },
-    select: { content: true },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, version: true, content: true, publishedAt: true },
   });
-  const raw = (template?.content ?? {}) as Record<string, unknown>;
-  const pick = (key: string): string =>
-    typeof raw[key] === "string" ? (raw[key] as string) : "";
-  const baseContent: Record<string, string | null> = {
-    // Do NOT set titleA/titleB — they come from the Wedding row (couple names)
-    // and the per-invitation editor. Setting them to guest names here would
-    // replace the groom/bride on the public invitation page.
-    message: pick("message") || null,
-    date: pick("date") || null,
-    time: pick("time") || null,
-    dressCode: pick("dressCode") || null,
-    schedule: pick("schedule") || null,
-    directions: pick("directions") || null,
-    mapUrl: typeof raw.mapUrl === "string" ? raw.mapUrl.trim() : null,
-    accommodation: pick("accommodation") || null,
-    imageUrl: typeof raw.imageUrl === "string" ? raw.imageUrl : null,
-  };
+  const template = parsed.data.templateId
+    ? (templates.find((t) => t.id === parsed.data.templateId) ?? null)
+    : pickTemplate(templates, null);
+  if (parsed.data.templateId && !template) {
+    return NextResponse.json({ error: "template not found" }, { status: 404 });
+  }
 
   const invitation = await prisma.$transaction(async (tx) => {
     const created = await tx.invitation.create({
@@ -105,7 +97,10 @@ export async function POST(req: Request) {
         title: parsed.data.title.trim(),
         acceptedPhones: buildAcceptedPhones(guests),
         guests: { connect: guests.map((g) => ({ id: g.id })) },
-        content: baseContent,
+        templateId: template?.id ?? null,
+        // Text comes from the template at render time; only explicit
+        // per-invitation edits are stored here.
+        content: undefined,
       },
       include: { guests: { select: { id: true, fullName: true, phone: true, plusOneAllowed: true, plusOneName: true } } },
     });

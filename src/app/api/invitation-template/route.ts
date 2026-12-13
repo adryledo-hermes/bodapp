@@ -5,23 +5,35 @@ import { requireSession, tenantWhere } from "@/lib/auth-guard";
 import { templateSaveSchema } from "@/lib/invitation-schema";
 import {
   DEFAULT_TEMPLATE_VERSION,
-  incrementVersion,
   normalizeTemplateContent,
 } from "@/lib/invitation";
+import { normalizeTemplateName, nextVersion } from "@/lib/template-names";
+import { pickTemplate } from "@/lib/invitation-template-pick";
 import { resolveMapEmbedUrl } from "@/lib/maps-url";
 
-// GET /api/invitation-template — return the wedding's latest published template
-// (content + version) plus the couple's bank account from the Wedding row. The
-// public invitation (Task 10) consumes this same endpoint, so the shape is kept
-// flat and stable: { template: { content, version, publishedAt }, bankAccount }.
-export async function GET() {
+// GET /api/invitation-template?id=<templateId> — one named template plus the
+// list the editor uses for its switcher (with how many invitations use each).
+// The default selection is the first template by name, which is also the
+// fallback used when an invitation has no templateId.
+export async function GET(req: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
 
-  const [template, wedding] = await Promise.all([
-    prisma.invitationTemplate.findFirst({
+  const { searchParams } = new URL(req.url);
+  const requestedId = searchParams.get("id");
+
+  const [templates, wedding] = await Promise.all([
+    prisma.invitationTemplate.findMany({
       where: tenantWhere(auth.session),
-      orderBy: { version: "desc" },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        version: true,
+        content: true,
+        publishedAt: true,
+        _count: { select: { invitations: true } },
+      },
     }),
     prisma.wedding.findUnique({
       where: { id: auth.session.weddingId },
@@ -29,26 +41,41 @@ export async function GET() {
     }),
   ]);
 
+  const selected =
+    templates.find((t) => t.id === requestedId) ??
+    pickTemplate(templates, null);
+
   return NextResponse.json({
-    template: {
-      content: normalizeTemplateContent(template?.content),
-      version: template?.version ?? DEFAULT_TEMPLATE_VERSION,
-      publishedAt: template?.publishedAt ?? null,
-    },
+    template: selected
+      ? {
+          id: selected.id,
+          name: selected.name,
+          content: normalizeTemplateContent(selected.content),
+          version: selected.version,
+          publishedAt: selected.publishedAt,
+        }
+      : {
+          id: null,
+          name: "Principal",
+          content: normalizeTemplateContent(null),
+          version: DEFAULT_TEMPLATE_VERSION,
+          publishedAt: null,
+        },
+    templates: templates.map((t) => ({
+      id: t.id,
+      name: t.name,
+      version: t.version,
+      publishedAt: t.publishedAt,
+      invitationCount: t._count.invitations,
+    })),
     bankAccount: wedding?.bankAccount ?? null,
   });
 }
 
-// POST /api/invitation-template — upsert the wedding's latest template and save
-// the bank account atomically inside a single transaction: either both the
-// Wedding.bankAccount update and the template write commit, or neither does, so
-// a failure can never leave a half-saved publish.
-//
-// Tenant safety: the template write is re-scoped to the session's weddingId *
-// on the write itself* (updateMany where { id, weddingId }), not just on the
-// read that located the row, so a cross-tenant id can never be updated/created.
-// Version semantics: the first publish lands on DEFAULT_TEMPLATE_VERSION (1);
-// each subsequent publish bumps the stored version (see FIX note on version).
+// POST /api/invitation-template — publish a new version of ONE named template.
+// Invitation rows are never touched here: an invitation without text overrides
+// already renders this template live, and an invitation with overrides keeps
+// its custom text (the panel then offers to adopt the template text).
 export async function POST(req: Request) {
   const auth = await requireSession();
   if (auth.error) return auth.error;
@@ -69,6 +96,11 @@ export async function POST(req: Request) {
   }
 
   const content = normalizeTemplateContent(parsed.data.content ?? {});
+  const name = normalizeTemplateName(parsed.data.name);
+
+  if (parsed.data.name !== undefined && !name) {
+    return NextResponse.json({ error: "invalid name" }, { status: 400 });
+  }
 
   // Resolve mapUrl (e.g. a maps.app.goo.gl short link) into an embeddable
   // Google Maps URL before persisting. Fail-open: if it can't be resolved the
@@ -86,52 +118,50 @@ export async function POST(req: Request) {
       });
     }
 
-    const existing = await tx.invitationTemplate.findFirst({
-      where: tenantWhere(auth.session),
-      orderBy: { version: "desc" },
-    });
-
-    // First publish → version 1 (the default). Later publishes bump the stored
-    // version: version 1 after the first save, version 2 on the next one.
-    const version = existing
-      ? incrementVersion(existing.version)
-      : DEFAULT_TEMPLATE_VERSION;
+    const existing = parsed.data.templateId
+      ? await tx.invitationTemplate.findFirst({
+          where: {
+            id: parsed.data.templateId,
+            weddingId: auth.session.weddingId,
+          },
+        })
+      : name
+        ? await tx.invitationTemplate.findFirst({
+            where: { weddingId: auth.session.weddingId, name },
+          })
+        : await tx.invitationTemplate.findFirst({
+            where: { weddingId: auth.session.weddingId },
+            orderBy: { name: "asc" },
+          });
 
     if (existing) {
-      // Tenant-check the UPDATE itself: only bump the row if it belongs to the
-      // session's wedding — guards against a cross-tenant id from the read.
-      const updated = await tx.invitationTemplate.updateMany({
-        where: { id: existing.id, weddingId: auth.session.weddingId },
+      return tx.invitationTemplate.update({
+        where: { id: existing.id },
         data: {
           content: content as unknown as runtime.InputJsonValue,
-          version,
+          version: nextVersion(existing.version),
           publishedAt: new Date(),
+          ...(name ? { name } : {}),
         },
       });
-      if (updated.count === 0) {
-        throw new Error("template not found for this wedding");
-      }
-      return {
-        content,
-        version,
-        publishedAt: new Date(),
-      };
     }
 
-    const created = await tx.invitationTemplate.create({
+    return tx.invitationTemplate.create({
       data: {
         // weddingId always comes from the session, never from the request body.
         weddingId: auth.session.weddingId,
+        name: name ?? "Principal",
         content: content as unknown as runtime.InputJsonValue,
-        version,
+        version: DEFAULT_TEMPLATE_VERSION,
         publishedAt: new Date(),
       },
     });
-    return created;
   });
 
   return NextResponse.json({
     template: {
+      id: template.id,
+      name: template.name,
       content: normalizeTemplateContent(template.content),
       version: template.version,
       publishedAt: template.publishedAt,

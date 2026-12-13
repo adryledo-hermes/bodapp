@@ -159,12 +159,18 @@ model Invitation {
   // it once they've dispatched the WhatsApp / paper invite.
   sent      Boolean   @default(false)
   createdAt DateTime @default(now())
+  // Template this invitation renders. Each invitation picks its own; publishing
+  // a template updates every invitation that uses it unless the invitation has
+  // custom text, which is never overwritten.
+  templateId String?
+  template   InvitationTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
 
   wedding  Wedding   @relation(fields: [weddingId], references: [id])
   otpCodes OtpCode[]
   guests   Guest[] // the guests this personalised invitation is addressed to
 
   @@index([weddingId])
+  @@index([templateId])
 }
 
 // One-time OTP issued for a phone against an invitation allowlist. Only the
@@ -243,13 +249,17 @@ model Task {
 model InvitationTemplate {
   id        String   @id @default(uuid())
   weddingId String
+  name      String   @default("Principal")
   version   Int      @default(1)
   content   Json // { text, images, colors, musicUrl, ... }
   publishedAt DateTime?
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  wedding Wedding @relation(fields: [weddingId], references: [id])
+  wedding     Wedding      @relation(fields: [weddingId], references: [id])
+  invitations Invitation[]
 
+  @@unique([weddingId, name])
   @@index([weddingId])
 }
 

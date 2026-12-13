@@ -52,6 +52,8 @@ export const weddingBankSchema = z.object({
  * "Guardar y publicar" button atomically save both.
  */
 export const templateSaveSchema = z.object({
+  templateId: z.string().uuid().optional(),
+  name: z.string().max(60).optional(),
   content: templateUpdateSchema.optional(),
   bankAccount: z.string().max(120).nullable().optional(),
 });

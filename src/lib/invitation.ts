@@ -125,9 +125,11 @@ export const SECTION_KEYS = [
   "message",
   "countdown",
   "details",
+  "dressCode",
   "schedule",
   "directions",
   "accommodation",
+  "accommodationQuestion",
   "bank",
   "rsvp",
 ] as const;

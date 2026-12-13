@@ -6,21 +6,34 @@ import {
   DEFAULT_TEMPLATE_VERSION,
   normalizeTemplateContent,
 } from "@/lib/invitation";
+import { pickTemplate } from "@/lib/invitation-template-pick";
 import { getLocale } from "@/lib/locale-server";
 import { translate } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
-export default async function InvitacionPage() {
+export default async function InvitacionPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ template?: string }>;
+}) {
   const auth = await requireSession();
   if (auth.error) redirect("/login");
 
+  const { template: requestedId } = await searchParams;
   const locale = await getLocale();
 
-  const [template, wedding] = await Promise.all([
-    prisma.invitationTemplate.findFirst({
+  const [templates, wedding] = await Promise.all([
+    prisma.invitationTemplate.findMany({
       where: tenantWhere(auth.session),
-      orderBy: { version: "desc" },
+      orderBy: { name: "asc" },
+      select: {
+        id: true,
+        name: true,
+        version: true,
+        content: true,
+        _count: { select: { invitations: true } },
+      },
     }),
     prisma.wedding.findUnique({
       where: { id: auth.session.weddingId },
@@ -28,7 +41,8 @@ export default async function InvitacionPage() {
     }),
   ]);
 
-  const content = normalizeTemplateContent(template?.content);
+  const selected = pickTemplate(templates, requestedId ?? null);
+  const content = normalizeTemplateContent(selected?.content);
 
   return (
     <main className="mx-auto max-w-7xl p-4 sm:p-6">
@@ -42,11 +56,19 @@ export default async function InvitacionPage() {
       </header>
       <TemplateEditor
         initialContent={content}
-        initialVersion={template?.version ?? DEFAULT_TEMPLATE_VERSION}
+        initialVersion={selected?.version ?? DEFAULT_TEMPLATE_VERSION}
         initialBankAccount={wedding?.bankAccount ?? ""}
         initialCoupleNameA={wedding?.coupleNameA ?? ""}
         initialCoupleNameB={wedding?.coupleNameB ?? ""}
         locale={locale}
+        templateId={selected?.id ?? null}
+        templateName={selected?.name ?? "Principal"}
+        templates={templates.map((t) => ({
+          id: t.id,
+          name: t.name,
+          version: t.version,
+          invitationCount: t._count.invitations,
+        }))}
       />
     </main>
   );
