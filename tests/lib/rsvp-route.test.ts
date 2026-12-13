@@ -203,6 +203,31 @@ describe("POST /api/rsvp", () => {
     expect(update).toHaveBeenCalledTimes(1);
   });
 
+  it("persists needsAccommodation only when the guest explicitly sent it", async () => {
+    mockedGetAccess.mockResolvedValue({
+      invitationId: "inv-family",
+      weddingId: "wed-1",
+      phone: "+346****0002",
+    });
+    mockedFindInvitation.mockResolvedValue(INVITATION);
+
+    await POST(makeRequest({ needsAccommodation: true }));
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "g-luis" },
+        data: expect.objectContaining({ needsAccommodation: true }),
+      })
+    );
+
+    update.mockClear();
+    await POST(makeRequest({ needsAccommodation: null }));
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ needsAccommodation: null }),
+      })
+    );
+  });
+
   it("returns the updated view in the response for immediate re-render", async () => {
     mockedGetAccess.mockResolvedValue({
       invitationId: "inv-family",

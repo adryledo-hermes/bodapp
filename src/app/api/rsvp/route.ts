@@ -62,6 +62,11 @@ export async function POST(req: Request) {
       if (raw && "plusOneName" in raw) {
         data.plusOneName = g.plusOneName ?? null;
       }
+      // Tri-state: only write when the client sent the key, so partial payloads
+      // (older clients) never clear a stored answer.
+      if (raw && "needsAccommodation" in raw) {
+        data.needsAccommodation = g.needsAccommodation;
+      }
       return prisma.guest.update({
         where: { id: g.id },
         data,
