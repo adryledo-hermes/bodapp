@@ -144,4 +144,14 @@ describe("isSectionVisible", () => {
     expect(isSectionVisible(DEFAULT_VISIBLE_SECTIONS, "accommodation")).toBe(false);
     expect(isSectionVisible(DEFAULT_VISIBLE_SECTIONS, "message")).toBe(true);
   });
+
+  it("gates dress code and the accommodation question independently", () => {
+    const sections = ["details", "rsvp"];
+    expect(isSectionVisible(sections, "details")).toBe(true);
+    expect(isSectionVisible(sections, "dressCode")).toBe(false);
+    expect(isSectionVisible(sections, "accommodationQuestion")).toBe(false);
+    // Legacy templates (empty whitelist) keep showing both.
+    expect(isSectionVisible([], "dressCode")).toBe(true);
+    expect(isSectionVisible([], "accommodationQuestion")).toBe(true);
+  });
 });
