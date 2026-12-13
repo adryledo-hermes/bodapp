@@ -105,6 +105,31 @@ export const messages: Record<Locale, Record<string, string>> = {
       "Tu cuenta y todos los datos de la boda se eliminarán de forma permanente. Esta operación no se puede deshacer.",
     "profile.deleteConfirm": "Sí, eliminar mi cuenta",
     "profile.deleteError": "No se pudo eliminar la cuenta",
+
+    // ---- Backup (export / restore, always visible in Perfil) ----
+    "profile.backupTitle": "Copia de seguridad",
+    "profile.backupBody":
+      "Descarga un archivo con todos los datos de tu boda —invitados, mesas, decoración, tareas, invitaciones y plantillas— y restáuralo cuando lo necesites. Sirve precisamente para cuando la copia automática del servidor falla.",
+    "profile.backupNote": "El archivo no incluye las fotos ni las cuentas de acceso.",
+    "profile.backupDownload": "Descargar copia",
+    "profile.backupDownloading": "Preparando…",
+    "profile.backupDownloadError": "No se pudo generar la copia",
+    "profile.backupSelected": "Archivo: {name}",
+    "profile.backupRestoreTitle": "Restaurar desde un archivo",
+    "profile.backupRestoreBody":
+      "Restaurar reemplaza TODOS los datos actuales de tu boda por los del archivo, incluido el perfil. No se puede deshacer.",
+    "profile.backupConfirmLabel": "Escribe «{word}» para confirmar",
+    "profile.backupConfirmWord": "REEMPLAZAR",
+    "profile.backupRestoreButton": "Restaurar datos",
+    "profile.backupRestoring": "Restaurando…",
+    "profile.backupRestoreOk":
+      "Restaurado: {guests} invitados, {tables} mesas, {tasks} tareas, {invitations} invitaciones.",
+    "profile.backupRestoreError": "No se pudo restaurar el archivo",
+    "profile.backupInvalidFile": "El archivo no es una copia de Bodapp válida",
+    "profile.backupFileTooLarge": "El archivo es demasiado grande (máximo 25 MB)",
+    "profile.backupPreview": "Copia del {date}",
+    "profile.backupSummary":
+      "{guests} invitados · {tables} mesas · {tasks} tareas · {invitations} invitaciones · {templates} plantillas",
     "common.networkError": "Error de red: no se pudo guardar",
 
     // ---- Guests (personalized cards) ----
@@ -649,6 +674,31 @@ export const messages: Record<Locale, Record<string, string>> = {
       "Your account and all wedding data will be permanently deleted. This operation cannot be undone.",
     "profile.deleteConfirm": "Yes, delete my account",
     "profile.deleteError": "Could not delete the account",
+
+    // ---- Backup (export / restore, always visible in Profile) ----
+    "profile.backupTitle": "Backup",
+    "profile.backupBody":
+      "Download a file with all your wedding data —guests, tables, decorations, tasks, invitations and templates— and restore it whenever you need to. It exists precisely for the day the server-side automatic backup fails.",
+    "profile.backupNote": "The file does not include photos or login accounts.",
+    "profile.backupDownload": "Download backup",
+    "profile.backupDownloading": "Preparing…",
+    "profile.backupDownloadError": "Could not generate the backup",
+    "profile.backupSelected": "File: {name}",
+    "profile.backupRestoreTitle": "Restore from a file",
+    "profile.backupRestoreBody":
+      "Restoring replaces ALL current wedding data with the file's, including the profile. It cannot be undone.",
+    "profile.backupConfirmLabel": "Type “{word}” to confirm",
+    "profile.backupConfirmWord": "REPLACE",
+    "profile.backupRestoreButton": "Restore data",
+    "profile.backupRestoring": "Restoring…",
+    "profile.backupRestoreOk":
+      "Restored: {guests} guests, {tables} tables, {tasks} tasks, {invitations} invitations.",
+    "profile.backupRestoreError": "Could not restore the file",
+    "profile.backupInvalidFile": "That file is not a valid Bodapp backup",
+    "profile.backupFileTooLarge": "The file is too large (25 MB max)",
+    "profile.backupPreview": "Backup from {date}",
+    "profile.backupSummary":
+      "{guests} guests · {tables} tables · {tasks} tasks · {invitations} invitations · {templates} templates",
     "common.networkError": "Network error: could not save",
 
     // ---- Guests ----
