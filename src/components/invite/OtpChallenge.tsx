@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { translate, type Locale } from "@/lib/i18n";
+import PhoneField from "@/components/ui/PhoneField";
 
 interface OtpChallengeProps {
   token: string;
@@ -94,18 +95,17 @@ export default function OtpChallenge({
     <div className="mx-auto w-full max-w-md">
       {step === 1 ? (
         <form onSubmit={handleRequestCode} className="flex flex-col gap-4">
-          <label className="block text-sm font-medium text-slate-700">
-            {t("otp.yourPhone")}
-            <input
-              type="tel"
-              inputMode="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+34 612 345 678"
-              className={`${inputClass} mt-1`}
-              required
-            />
-          </label>
+          <PhoneField
+            id="otp-phone"
+            label={t("otp.yourPhone")}
+            value={phone}
+            onChange={setPhone}
+            locale={locale}
+            prefixLabel={t("guest.phonePrefix")}
+            placeholder="612 345 678"
+            required
+            disabled={loading}
+          />
           {error && <p className="text-sm text-red-600">{error}</p>}
           <button
             type="submit"
