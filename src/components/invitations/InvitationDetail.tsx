@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { normalizeInvitationContent, type InvitationContent } from "@/lib/invitation-inline";
+import { isSectionVisible } from "@/lib/invitation";
 import { translate, type Locale } from "@/lib/i18n";
 import { buildInvitationUrl } from "@/lib/qr";
 import { ensureInternational } from "@/lib/phone-prefix";
@@ -23,6 +24,7 @@ export default function InvitationDetail({
   slug,
   baseUrl,
   locale,
+  templateSections = [],
   onClose,
   onSaved,
 }: {
@@ -31,6 +33,8 @@ export default function InvitationDetail({
   slug: string;
   baseUrl: string;
   locale: Locale;
+  /** Template-level section whitelist (empty = legacy → everything visible). */
+  templateSections?: string[];
   onClose: () => void;
   onSaved?: (updated: { id: string; content?: unknown; guests?: InvitationDetailBase["guests"] }) => void;
 }) {
@@ -257,10 +261,11 @@ export default function InvitationDetail({
                 </div>
               )}
 
-              {(content.directions || content.accommodation) && (
+              {((isSectionVisible(templateSections, "directions") && content.directions) ||
+                (isSectionVisible(templateSections, "accommodation") && content.accommodation)) && (
                 <div className="mx-5 grid gap-2 pb-5 sm:grid-cols-2">
-                  {content.directions && <div className="rounded-xl bg-[#F3EFE8] p-3 text-center"><p className="inv-serif text-xs italic text-[#403B36]">{t("inv.directionsTitle")}</p><p className="mt-1 text-[11px] text-[#5D554D] whitespace-pre-line line-clamp-2">{content.directions}</p></div>}
-                  {content.accommodation && <div className="rounded-xl bg-[#F3EFE8] p-3 text-center"><p className="inv-serif text-xs italic text-[#403B36]">{t("inv.accommodationTitle")}</p><p className="mt-1 text-[11px] text-[#5D554D] whitespace-pre-line line-clamp-2">{content.accommodation}</p></div>}
+                  {isSectionVisible(templateSections, "directions") && content.directions && <div className="rounded-xl bg-[#F3EFE8] p-3 text-center"><p className="inv-serif text-xs italic text-[#403B36]">{t("inv.directionsTitle")}</p><p className="mt-1 text-[11px] text-[#5D554D] whitespace-pre-line line-clamp-2">{content.directions}</p></div>}
+                  {isSectionVisible(templateSections, "accommodation") && content.accommodation && <div className="rounded-xl bg-[#F3EFE8] p-3 text-center"><p className="inv-serif text-xs italic text-[#403B36]">{t("inv.accommodationTitle")}</p><p className="mt-1 text-[11px] text-[#5D554D] whitespace-pre-line line-clamp-2">{content.accommodation}</p></div>}
                 </div>
               )}
             </div>

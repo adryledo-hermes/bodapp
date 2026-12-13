@@ -39,6 +39,7 @@ export default function InvitationsManager({
   slug,
   baseUrl,
   locale,
+  templateSections = [],
 }: {
   invitations: ManagerInvitation[];
   guests: InviteeOption[];
@@ -46,6 +47,8 @@ export default function InvitationsManager({
   slug: string;
   baseUrl: string;
   locale: Locale;
+  /** Template-level section whitelist (empty = legacy → everything visible). */
+  templateSections?: string[];
 }) {
   const router = useRouter();
   const [invitations, setInvitations] = useState(initial);
@@ -358,6 +361,7 @@ export default function InvitationsManager({
           slug={slug}
           baseUrl={baseUrl}
           locale={locale}
+          templateSections={templateSections}
           onClose={() => setDetail(null)}
           onSaved={(updated) => {
             setInvitations((prev) =>
