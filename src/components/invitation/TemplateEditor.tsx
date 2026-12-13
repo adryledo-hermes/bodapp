@@ -268,17 +268,43 @@ export default function TemplateEditor({
               {t("tpl.sectionsLabel")}
             </span>
             <p className="mb-2 text-xs text-slate-500">{t("tpl.sectionsHelp")}</p>
-            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-              {SECTION_KEYS.map((key) => (
-                <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={draft.sections.includes(key)}
-                    onChange={() => toggleSection(key)}
-                  />
-                  {t(`tpl.section.${key}`)}
-                </label>
-              ))}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {SECTION_KEYS.map((key) => {
+                const enabled = draft.sections.includes(key);
+                return (
+                  <div
+                    key={key}
+                    className={`flex items-start justify-between gap-3 rounded-xl border p-3 transition-colors ${
+                      enabled ? "border-indigo-200 bg-indigo-50/50" : "border-slate-200 bg-white"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-slate-800">
+                        {t(`tpl.section.${key}`)}
+                      </p>
+                      <p className="mt-0.5 text-xs leading-4 text-slate-500">
+                        {t(`tpl.section.${key}Desc`)}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={enabled}
+                      aria-label={t(`tpl.section.${key}`)}
+                      onClick={() => toggleSection(key)}
+                      className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 ${
+                        enabled ? "bg-indigo-600" : "bg-slate-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${
+                          enabled ? "translate-x-[22px]" : "translate-x-0.5"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
             {draft.sections.length === 0 && (
               <p className="mt-1 text-xs text-rose-600">{t("tpl.sectionsEmpty")}</p>
@@ -450,6 +476,48 @@ export default function TemplateEditor({
                 <p className="text-sm font-semibold text-[#403B36]">{t("tpl.bankTransfer")}</p>
                 <p className="mt-2 font-mono text-sm tracking-wide text-[#5D554D]">{draft.bankAccount}</p>
                 <p className="mt-1 text-xs text-[#8B8176]">{t("tpl.bankHelp")}</p>
+              </div>
+            </div>
+          )}
+
+          {/* RSVP form — exactly what the guest answers, including the
+              accommodation question. Non-interactive preview. */}
+          {isSectionVisible(draft.sections, "rsvp") && (
+            <div className="mx-6 border-t border-[#D8D1C7] py-5" aria-hidden="true">
+              <p className="text-center text-[10px] uppercase tracking-[0.28em] text-[#8B8176]">
+                {t("tpl.previewRsvp")}
+              </p>
+              <div className="mt-3 rounded-xl bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-semibold text-[#403B36]">{t("tpl.previewGuest")}</p>
+                  <div className="flex gap-1">
+                    <span
+                      className="rounded-md px-2 py-1 text-[10px] font-medium text-white"
+                      style={{ backgroundColor: draft.primary }}
+                    >
+                      {t("inv.optConfirmed")}
+                    </span>
+                    <span className="rounded-md border border-[#D8D1C7] px-2 py-1 text-[10px] text-[#5D554D]">
+                      {t("inv.optDeclined")}
+                    </span>
+                  </div>
+                </div>
+                <div className="mt-3 border-t border-[#EDE7DD] pt-3">
+                  <p className="text-[11px] font-medium text-[#5D554D]">
+                    {t("inv.accommodationQuestion")}
+                  </p>
+                  <div className="mt-1.5 flex gap-1">
+                    <span
+                      className="rounded-md px-2 py-1 text-[10px] font-medium text-white"
+                      style={{ backgroundColor: draft.primary }}
+                    >
+                      {t("inv.accommodationYes")}
+                    </span>
+                    <span className="rounded-md border border-[#D8D1C7] px-2 py-1 text-[10px] text-[#5D554D]">
+                      {t("inv.accommodationNo")}
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
           )}
