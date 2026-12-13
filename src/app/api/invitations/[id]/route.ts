@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
+import type * as runtime from "@prisma/client/runtime/client";
 import { prisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth-guard";
 import { invitationContentSchema } from "@/lib/invitation-inline";
+import { stripInvitationText } from "@/lib/invitation-sync";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -69,13 +71,34 @@ export async function PATCH(req: Request, { params }: Ctx) {
     owned.content && typeof owned.content === "object"
       ? (owned.content as Record<string, unknown>)
       : {};
-  const content = { ...current, ...parsed.data };
+
+  // Switching the template keeps this invitation's custom text untouched — the
+  // panel then offers "use the text from the template" if the two differ.
+  let templateId: string | undefined;
+  if (typeof bodyObj.templateId === "string" && bodyObj.templateId) {
+    const template = await prisma.invitationTemplate.findFirst({
+      where: { id: bodyObj.templateId, weddingId: auth.session.weddingId },
+      select: { id: true },
+    });
+    if (!template) {
+      return NextResponse.json({ error: "template not found" }, { status: 400 });
+    }
+    templateId = template.id;
+  }
+
+  // Explicit "use the text from the template": drop this invitation's text
+  // overrides so it renders the template live again. Image and names survive.
+  const content =
+    bodyObj.useTemplateText === true
+      ? stripInvitationText(current)
+      : { ...current, ...parsed.data };
 
   const invitation = await prisma.invitation.update({
     where: { id },
     data: {
-      content,
-      ...(hasSent ? { sent: bodyObj.sent } : {}),
+      content: content as unknown as runtime.InputJsonValue,
+      ...(templateId ? { templateId } : {}),
+      ...(hasSent ? { sent: Boolean(bodyObj.sent) } : {}),
     },
     include: {
       guests: { select: { id: true, fullName: true, phone: true } },

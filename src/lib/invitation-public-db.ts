@@ -6,6 +6,7 @@
  */
 import { prisma } from "@/lib/db";
 import { findInvitationByToken } from "@/lib/otp-flow-db";
+import { pickTemplate } from "@/lib/invitation-template-pick";
 import {
   buildInvitationView,
   type InvitationView,
@@ -43,15 +44,14 @@ export async function loadPublicInvitationView(
   const invitation = await findInvitationByToken(invitationId);
   if (!invitation) return null;
 
-  const [wedding, template, guests] = await Promise.all([
+  const [wedding, templates, guests] = await Promise.all([
     prisma.wedding.findUnique({
       where: { id: invitation.weddingId },
       select: { coupleNameA: true, coupleNameB: true, bankAccount: true, venue: true },
     }),
-    prisma.invitationTemplate.findFirst({
+    prisma.invitationTemplate.findMany({
       where: { weddingId: invitation.weddingId },
-      orderBy: { version: "desc" },
-      select: { content: true },
+      select: { id: true, name: true, version: true, content: true, publishedAt: true },
     }),
     prisma.guest.findMany({
       where: {
@@ -66,6 +66,9 @@ export async function loadPublicInvitationView(
   ]);
 
   if (!wedding) return null;
+
+  // The invitation's own template, falling back to the wedding's first one.
+  const template = pickTemplate(templates, invitation.templateId);
 
   return buildInvitationView({
     wedding,
