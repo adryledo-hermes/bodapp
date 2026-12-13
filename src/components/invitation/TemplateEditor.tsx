@@ -3,6 +3,10 @@
 import { useState } from "react";
 import {
   DEFAULT_TEMPLATE,
+  DEFAULT_VISIBLE_SECTIONS,
+  SECTION_KEYS,
+  isSectionVisible,
+  type SectionKey,
   type TemplateContent,
 } from "@/lib/invitation";
 import { translate, type Locale } from "@/lib/i18n";
@@ -29,6 +33,7 @@ interface DraftState {
   directions: string;
   mapUrl: string;
   accommodation: string;
+  sections: SectionKey[];
 }
 
 function toDraft(content: TemplateContent, bankAccount: string): DraftState {
@@ -45,6 +50,15 @@ function toDraft(content: TemplateContent, bankAccount: string): DraftState {
     directions: content.directions ?? "",
     mapUrl: content.mapUrl ?? "",
     accommodation: content.accommodation ?? "",
+    // Legacy templates store an empty list (= "show everything"). Show the new
+    // default (all except accommodation) so the first save pins an explicit
+    // whitelist.
+    sections:
+      content.sections.length > 0
+        ? content.sections.filter((s): s is SectionKey =>
+            (SECTION_KEYS as readonly string[]).includes(s)
+          )
+        : [...DEFAULT_VISIBLE_SECTIONS],
   };
 }
 
@@ -74,8 +88,16 @@ export default function TemplateEditor({
   const t = (key: string, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
 
-  const set = (key: keyof DraftState, value: string) =>
+  const set = (key: keyof Omit<DraftState, "sections">, value: string) =>
     setDraft((d) => ({ ...d, [key]: value }));
+
+  const toggleSection = (key: SectionKey) =>
+    setDraft((d) => ({
+      ...d,
+      sections: d.sections.includes(key)
+        ? d.sections.filter((s) => s !== key)
+        : [...d.sections, key],
+    }));
 
   async function uploadImage(file: File) {
     const form = new FormData();
@@ -120,6 +142,7 @@ export default function TemplateEditor({
             directions: draft.directions,
             mapUrl: draft.mapUrl,
             accommodation: draft.accommodation,
+            sections: draft.sections,
             colors: { primary: draft.primary, accent: draft.accent },
             imageUrl: draft.imageUrl,
           },
@@ -242,6 +265,28 @@ export default function TemplateEditor({
 
           <div>
             <span className="mb-1 block text-sm font-medium text-slate-700">
+              {t("tpl.sectionsLabel")}
+            </span>
+            <p className="mb-2 text-xs text-slate-500">{t("tpl.sectionsHelp")}</p>
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+              {SECTION_KEYS.map((key) => (
+                <label key={key} className="flex items-center gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={draft.sections.includes(key)}
+                    onChange={() => toggleSection(key)}
+                  />
+                  {t(`tpl.section.${key}`)}
+                </label>
+              ))}
+            </div>
+            {draft.sections.length === 0 && (
+              <p className="mt-1 text-xs text-rose-600">{t("tpl.sectionsEmpty")}</p>
+            )}
+          </div>
+
+          <div>
+            <span className="mb-1 block text-sm font-medium text-slate-700">
               {t("invman.image")}
             </span>
             <div className="flex items-center gap-3">
@@ -336,7 +381,7 @@ export default function TemplateEditor({
         <div className="mt-5 flex items-center gap-3">
           <button
             onClick={handleSave}
-            disabled={saving}
+            disabled={saving || draft.sections.length === 0}
             className="rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? t("common.saving") : t("tpl.savePublish")}
@@ -359,35 +404,38 @@ export default function TemplateEditor({
               {[initialCoupleNameA, initialCoupleNameB].filter(Boolean).join(" & ") ||
                 t("tpl.namesFromProfile")}
             </h1>
-            {draft.message && (
+            {isSectionVisible(draft.sections, "message") && draft.message && (
               <p className="inv-serif mx-auto mt-4 max-w-sm text-base italic leading-relaxed text-[#5D554D]">
                 {draft.message}
               </p>
             )}
           </div>
 
+          {isSectionVisible(draft.sections, "details") && (
           <div className="mx-6 grid gap-3 rounded-2xl bg-[#F3EFE8] p-5 text-center text-sm text-[#5D554D] sm:grid-cols-2">
             {draft.date ? <div><span className="font-semibold text-[#7A6A5A]">{t("inv.dateLabel")}: </span>{draft.date}</div> : null}
             {draft.time ? <div><span className="font-semibold text-[#7A6A5A]">{t("inv.timeLabel")}: </span>{draft.time}</div> : null}
             {draft.dressCode ? <div className="sm:col-span-2"><span className="font-semibold text-[#7A6A5A]">{t("inv.dressCodeLabel")}: </span>{draft.dressCode}</div> : null}
           </div>
+          )}
 
-          {draft.schedule && (
+          {isSectionVisible(draft.sections, "schedule") && draft.schedule && (
             <div className="mx-6 border-t border-[#D8D1C7] px-0 pb-2 pt-5 text-center">
               <h2 className="inv-serif text-xl italic font-normal text-[#403B36]">{t("inv.scheduleTitle")}</h2>
               <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#5D554D]">{draft.schedule}</p>
             </div>
           )}
 
-          {(draft.directions || draft.accommodation) && (
+          {((isSectionVisible(draft.sections, "directions") && draft.directions) ||
+            (isSectionVisible(draft.sections, "accommodation") && draft.accommodation)) && (
             <div className="mx-6 grid gap-3 pb-5 sm:grid-cols-2">
-              {draft.directions ? (
+              {isSectionVisible(draft.sections, "directions") && draft.directions ? (
                 <div className="rounded-2xl bg-[#F3EFE8] p-4 text-center">
                   <h2 className="inv-serif text-lg italic font-normal text-[#403B36]">{t("inv.directionsTitle")}</h2>
                   <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#5D554D]">{draft.directions}</p>
                 </div>
               ) : null}
-              {draft.accommodation ? (
+              {isSectionVisible(draft.sections, "accommodation") && draft.accommodation ? (
                 <div className="rounded-2xl bg-[#F3EFE8] p-4 text-center">
                   <h2 className="inv-serif text-lg italic font-normal text-[#403B36]">{t("inv.accommodationTitle")}</h2>
                   <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#5D554D]">{draft.accommodation}</p>
@@ -396,7 +444,7 @@ export default function TemplateEditor({
             </div>
           )}
 
-          {draft.bankAccount && (
+          {isSectionVisible(draft.sections, "bank") && draft.bankAccount && (
             <div className="mx-6 pb-6">
               <div className="rounded-2xl border border-[#D8D1C7] bg-white/80 p-4 text-center">
                 <p className="text-sm font-semibold text-[#403B36]">{t("tpl.bankTransfer")}</p>
