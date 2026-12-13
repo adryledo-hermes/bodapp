@@ -15,6 +15,8 @@ interface GuestCardProps {
   onStatusChange: (id: string, status: RsvpStatus) => void;
   onUpdate: (id: string, patch: Partial<GuestDraft>) => void;
   t: (key: string, vars?: Record<string, string | number>) => string;
+  /** false when the couple disabled the accommodation question in the template. */
+  showAccommodation?: boolean;
 }
 
 export default function GuestCard({
@@ -26,6 +28,7 @@ export default function GuestCard({
   onStatusChange,
   onUpdate,
   t,
+  showAccommodation = true,
 }: GuestCardProps) {
   const isChild = !!(g as unknown as { isChild?: boolean }).isChild;
   const hasPlusOne = g.plusOneAllowed && !isChild;
@@ -238,8 +241,8 @@ export default function GuestCard({
               </div>
             )}
 
-            {/* Accommodation — asked for every guest, hidden when declined */}
-            {!declined && (
+            {/* Accommodation — asked for every guest, hidden when declined or disabled */}
+            {!declined && showAccommodation && (
               <fieldset>
                 <legend className="mb-1.5 text-[11px] font-medium text-slate-600">
                   {t("inv.accommodationQuestion")}

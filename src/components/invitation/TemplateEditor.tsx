@@ -262,9 +262,16 @@ export default function TemplateEditor({
               </div>
             </div>
             <div className="mt-3">
-              <label className={labelCls} htmlFor="dressCode">
-                {t("tpl.dressCodeLabel")}
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-3">
+                <label className="text-sm font-medium text-slate-700" htmlFor="dressCode">
+                  {t("tpl.dressCodeLabel")}
+                </label>
+                <SectionToggle
+                  label={t("tpl.section.dressCode")}
+                  enabled={draft.sections.includes("dressCode")}
+                  onChange={() => toggleSection("dressCode")}
+                />
+              </div>
               <input
                 id="dressCode"
                 className={inputCls}
@@ -491,7 +498,7 @@ export default function TemplateEditor({
           <div className="mx-6 grid gap-3 rounded-2xl bg-[#F3EFE8] p-5 text-center text-sm text-[#5D554D] sm:grid-cols-2">
             {draft.date ? <div><span className="font-semibold text-[#7A6A5A]">{t("inv.dateLabel")}: </span>{draft.date}</div> : null}
             {draft.time ? <div><span className="font-semibold text-[#7A6A5A]">{t("inv.timeLabel")}: </span>{draft.time}</div> : null}
-            {draft.dressCode ? <div className="sm:col-span-2"><span className="font-semibold text-[#7A6A5A]">{t("inv.dressCodeLabel")}: </span>{draft.dressCode}</div> : null}
+            {isSectionVisible(draft.sections, "dressCode") && draft.dressCode ? <div className="sm:col-span-2"><span className="font-semibold text-[#7A6A5A]">{t("inv.dressCodeLabel")}: </span>{draft.dressCode}</div> : null}
           </div>
           )}
 
@@ -561,9 +568,17 @@ export default function TemplateEditor({
                   </div>
                 </div>
                 <div className="mt-3 border-t border-[#EDE7DD] pt-3">
-                  <p className="text-[11px] font-medium text-[#5D554D]">
-                    {t("inv.accommodationQuestion")}
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-medium text-[#5D554D]">
+                      {t("inv.accommodationQuestion")}
+                    </p>
+                    <SectionToggle
+                      label={t("tpl.section.accommodationQuestion")}
+                      enabled={draft.sections.includes("accommodationQuestion")}
+                      onChange={() => toggleSection("accommodationQuestion")}
+                    />
+                  </div>
+                  {isSectionVisible(draft.sections, "accommodationQuestion") && (
                   <div className="mt-1.5 flex gap-1">
                     <span
                       className="rounded-md px-2 py-1 text-[10px] font-medium text-white"
@@ -575,6 +590,7 @@ export default function TemplateEditor({
                       {t("inv.accommodationNo")}
                     </span>
                   </div>
+                  )}
                 </div>
               </div>
             )}

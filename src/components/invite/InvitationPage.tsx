@@ -264,12 +264,12 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
               </section>
             )}
 
-            {isSectionVisible(content.sections, "details") && (
-              <div className="grid gap-3 rounded-2xl bg-[#F3EFE8] p-5 text-center sm:grid-cols-2"> 
-                {detail(t("inv.dateLabel"), content.date)}
-                {detail(t("inv.timeLabel"), content.time)}
-                {detail(t("inv.venueLabel"), content.venue)}
-                {detail(t("inv.dressCodeLabel"), content.dressCode)}
+            {(isSectionVisible(content.sections, "details") || isSectionVisible(content.sections, "dressCode")) && (
+              <div className="grid gap-3 rounded-2xl bg-[#F3EFE8] p-5 text-center sm:grid-cols-2">
+                {isSectionVisible(content.sections, "details") && detail(t("inv.dateLabel"), content.date)}
+                {isSectionVisible(content.sections, "details") && detail(t("inv.timeLabel"), content.time)}
+                {isSectionVisible(content.sections, "details") && detail(t("inv.venueLabel"), content.venue)}
+                {isSectionVisible(content.sections, "dressCode") && detail(t("inv.dressCodeLabel"), content.dressCode)}
               </div>
             )}
 
@@ -336,6 +336,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
                         onStatusChange={setStatusAndExpand}
                         onUpdate={updateGuest}
                         t={t}
+                        showAccommodation={isSectionVisible(content.sections, "accommodationQuestion")}
                       />
                     ))}
                   </div>
@@ -359,6 +360,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
                         onStatusChange={setStatusAndExpand}
                         onUpdate={updateGuest}
                         t={t}
+                        showAccommodation={isSectionVisible(content.sections, "accommodationQuestion")}
                       />
                     ))}
                   </div>
