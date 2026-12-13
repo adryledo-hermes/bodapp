@@ -39,6 +39,13 @@ services:
       postgres:
         condition: service_healthy
     command: ["sh", "-c", "npx --no-install prisma migrate deploy"]
+    # Hard memory ceiling: this box has 1.9GB and no swap. Without a cap, a
+    # starting node process can push the host into unreclaimable pressure,
+    # at which point sshd stops answering and the deploy dies as
+    # "Timeout, server ... not responding" (exit 255) instead of a real error.
+    # 640MB is ~3x what `prisma migrate deploy` needs; exceeding it now fails
+    # the migration cleanly instead of freezing the machine.
+    mem_limit: 640m
 
   app:
     build: .
