@@ -11,7 +11,7 @@ import {
 const guests = (
   rows: Array<Partial<DashboardGuest> & { rsvpStatus: string; isChild?: boolean }>
 ): DashboardGuest[] =>
-  rows.map((g) => ({ rsvpStatus: g.rsvpStatus, isChild: g.isChild ?? false }));
+  rows.map((g) => ({ ...g, rsvpStatus: g.rsvpStatus, isChild: g.isChild ?? false }));
 
 const tables = (n: number): DashboardTable[] =>
   Array.from({ length: n }, (_, i) => ({ id: `t${i}` }));
@@ -138,6 +138,38 @@ describe("computeDashboardCounts — tasks", () => {
     const { tasks: res } = computeDashboardCounts([], [], [], []);
     expect(res.nextTitle).toBeNull();
     expect(res.nextDueAt).toBeNull();
+  });
+});
+
+describe("accommodation counts", () => {
+  it("counts confirmed guests only, plus-ones as extra people", () => {
+    const rows = guests([
+      { rsvpStatus: "confirmed", needsAccommodation: true, plusOneName: "Ana" },
+      { rsvpStatus: "confirmed", needsAccommodation: true, plusOneName: null },
+      { rsvpStatus: "confirmed", needsAccommodation: false },
+      { rsvpStatus: "confirmed", needsAccommodation: null },
+      { rsvpStatus: "pending", needsAccommodation: true },
+      { rsvpStatus: "declined", needsAccommodation: true },
+    ]);
+    const summary = computeDashboardCounts(rows, tables(0), invitations([]), tasks([]));
+    expect(summary.accommodation).toEqual({
+      yes: 2,
+      yesWithPlusOne: 1,
+      people: 3,
+      no: 1,
+      unknown: 1,
+    });
+  });
+
+  it("is all zeroes when nobody answered", () => {
+    const summary = computeDashboardCounts(
+      guests([{ rsvpStatus: "pending" }]),
+      tables(0),
+      invitations([]),
+      tasks([])
+    );
+    expect(summary.accommodation.people).toBe(0);
+    expect(summary.accommodation.unknown).toBe(0);
   });
 });
 

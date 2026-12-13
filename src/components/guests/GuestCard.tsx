@@ -75,7 +75,14 @@ export default function GuestCard({
               </p>
             )}
 
-            <div className="mt-3">{rsvpChip(guest.rsvpStatus, locale)}</div>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">
+              {rsvpChip(guest.rsvpStatus, locale)}
+              {guest.needsAccommodation === true && (
+                <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700">
+                  🛏 {t("guest.accommodationBadge")}
+                </span>
+              )}
+            </div>
 
             {guest.allergies.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center justify-center gap-1.5">

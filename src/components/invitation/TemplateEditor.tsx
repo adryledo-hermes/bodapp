@@ -12,7 +12,7 @@ import {
 } from "@/lib/invitation";
 import { translate, type Locale } from "@/lib/i18n";
 import ColorField from "@/components/invitation/ColorField";
-import SectionsPanel from "@/components/invitation/SectionsPanel";
+import SectionToggle from "@/components/invitation/SectionToggle";
 
 interface TemplateEditorProps {
   initialContent: TemplateContent;
@@ -20,6 +20,8 @@ interface TemplateEditorProps {
   initialBankAccount: string;
   initialCoupleNameA?: string;
   initialCoupleNameB?: string;
+  /** Venue lives on the Wedding profile, not the template — shown read-only. */
+  initialVenue?: string;
   locale: Locale;
   /** Template being edited (null = no template saved yet). */
   templateId: string | null;
@@ -84,6 +86,7 @@ export default function TemplateEditor({
   initialBankAccount,
   initialCoupleNameA = "",
   initialCoupleNameB = "",
+  initialVenue = "",
   locale,
   templateId,
   templateName,
@@ -131,12 +134,52 @@ export default function TemplateEditor({
   }
 
   const toggleSection = (key: SectionKey) =>
-    setDraft((d) => ({
-      ...d,
-      sections: d.sections.includes(key)
-        ? d.sections.filter((s) => s !== key)
-        : [...d.sections, key],
-    }));
+    setDraft((d) => {
+      const on = d.sections.includes(key);
+      // Never let the whitelist reach zero: an empty list means "show
+      // everything" on the public page, so the last switch stays on.
+      if (on && d.sections.length === 1) return d;
+      return {
+        ...d,
+        sections: on
+          ? d.sections.filter((s) => s !== key)
+          : [...d.sections, key],
+      };
+    });
+
+  /**
+   * One preview section: its own header row and its own switch, then the
+   * content — or a "hidden" note when it is off, so the switch that hides a
+   * section never disappears with it.
+   */
+  const previewSection = (
+    key: SectionKey,
+    title: string,
+    body: React.ReactNode
+  ) => {
+    const on = draft.sections.includes(key);
+    return (
+      <div className="border-t border-[#E4DDD3] pt-3 first:border-t-0 first:pt-0">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#8B8176]">
+            {title}
+          </span>
+          <SectionToggle
+            label={title}
+            enabled={on}
+            onChange={() => toggleSection(key)}
+          />
+        </div>
+        {on ? (
+          body
+        ) : (
+          <p className="text-center text-xs italic text-[#A79A8B]">
+            {t("tpl.sectionHidden")}
+          </p>
+        )}
+      </div>
+    );
+  };
 
   // Countdown shown under the names in the public invitation, mirrored here so
   // its switch has something to act on.
@@ -483,110 +526,176 @@ export default function TemplateEditor({
 
       {/* ---- Live preview — mirrors the real guest invitation ---- */}
       <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-slate-900">{t("tpl.preview")}</h2>
+          <span className="text-xs text-slate-500">{t("tpl.sectionsHint")}</span>
         </div>
-        {/* All ten section switches live here, in the preview, and nowhere else. */}
-        <SectionsPanel
-          title={t("tpl.sectionsTitle")}
-          sections={draft.sections}
-          labelFor={(key) => t(`tpl.section.${key}`)}
-          onToggle={toggleSection}
-        />
-        {draft.sections.length === 0 && (
-          <p className="mb-3 text-xs text-rose-600">{t("tpl.sectionsEmpty")}</p>
-        )}
         <div className="mx-auto max-w-md overflow-hidden rounded-[2rem] border border-[#D8D1C7] bg-[#FCFAF6] shadow-[0_18px_60px_rgba(93,79,63,0.12)]">
           {draft.imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={draft.imageUrl} alt={t("invman.image")} className="max-h-44 w-full object-cover" />
           )}
-          <div className="px-8 py-10 text-center">
+          <div className="px-8 pb-6 pt-8 text-center">
             <p className="text-[10px] uppercase tracking-[0.36em] text-[#7A6A5A]">{t("inv.invitation")}</p>
             <div className="mx-auto mt-4 h-px w-12 bg-[#7A6A5A]" />
             <h1 className="inv-serif mt-4 text-3xl font-normal italic tracking-wide text-[#403B36] sm:text-4xl">
               {[initialCoupleNameA, initialCoupleNameB].filter(Boolean).join(" & ") ||
                 t("tpl.namesFromProfile")}
             </h1>
-            {isSectionVisible(draft.sections, "message") && draft.message && (
-              <p className="inv-serif mx-auto mt-4 max-w-sm text-base italic leading-relaxed text-[#5D554D]">
-                {draft.message}
-              </p>
+          </div>
+
+          {/* One switch per section, inside that section: the list reads like
+              the invitation, and a hidden section keeps its own switch. */}
+          <div className="space-y-4 px-6 pb-6">
+            {previewSection(
+              "message",
+              t("tpl.section.message"),
+              draft.message ? (
+                <p className="inv-serif text-center text-base italic leading-relaxed text-[#5D554D]">
+                  {draft.message}
+                </p>
+              ) : (
+                <p className="text-center text-xs italic text-[#A79A8B]">{t("tpl.sectionEmpty")}</p>
+              )
             )}
-            {isSectionVisible(draft.sections, "countdown") && countdown && (
-              <div className="mt-5 flex items-start justify-center gap-5 text-[#5D554D]">
-                {[
-                  { value: countdown.days, label: t("inv.days") },
-                  { value: countdown.hours, label: t("inv.hours") },
-                  { value: countdown.minutes, label: t("inv.minutes") },
-                ].map((unit) => (
-                  <div key={unit.label}>
-                    <strong className="inv-serif block text-3xl font-normal">
-                      {unit.value}
-                    </strong>
-                    <span className="text-[10px] uppercase tracking-wider">
-                      {unit.label}
-                    </span>
+
+            {previewSection(
+              "countdown",
+              t("tpl.section.countdown"),
+              countdown ? (
+                <div className="flex items-start justify-center gap-5 text-[#5D554D]">
+                  {[
+                    { value: countdown.days, label: t("inv.days") },
+                    { value: countdown.hours, label: t("inv.hours") },
+                    { value: countdown.minutes, label: t("inv.minutes") },
+                  ].map((unit) => (
+                    <div key={unit.label} className="text-center">
+                      <strong className="inv-serif block text-3xl font-normal">{unit.value}</strong>
+                      <span className="text-[10px] uppercase tracking-wider">{unit.label}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-center text-xs italic text-[#A79A8B]">{t("tpl.sectionEmpty")}</p>
+              )
+            )}
+
+            {previewSection(
+              "details",
+              t("tpl.section.details"),
+              <div className="grid gap-2 rounded-2xl bg-[#F3EFE8] p-4 text-center text-sm text-[#5D554D] sm:grid-cols-2">
+                {draft.date ? (
+                  <div>
+                    <span className="font-semibold text-[#7A6A5A]">{t("inv.dateLabel")}: </span>
+                    {draft.date}
                   </div>
-                ))}
+                ) : null}
+                {draft.time ? (
+                  <div>
+                    <span className="font-semibold text-[#7A6A5A]">{t("inv.timeLabel")}: </span>
+                    {draft.time}
+                  </div>
+                ) : null}
+                <div className="sm:col-span-2">
+                  <span className="font-semibold text-[#7A6A5A]">{t("inv.venueLabel")}: </span>
+                  {initialVenue || (
+                    <span className="italic text-[#A79A8B]">{t("tpl.venueFromProfile")}</span>
+                  )}
+                </div>
               </div>
             )}
-          </div>
 
-          {isSectionVisible(draft.sections, "details") && (
-          <div className="mx-6 grid gap-3 rounded-2xl bg-[#F3EFE8] p-5 text-center text-sm text-[#5D554D] sm:grid-cols-2">
-            {draft.date ? <div><span className="font-semibold text-[#7A6A5A]">{t("inv.dateLabel")}: </span>{draft.date}</div> : null}
-            {draft.time ? <div><span className="font-semibold text-[#7A6A5A]">{t("inv.timeLabel")}: </span>{draft.time}</div> : null}
-            {isSectionVisible(draft.sections, "dressCode") && draft.dressCode ? <div className="sm:col-span-2"><span className="font-semibold text-[#7A6A5A]">{t("inv.dressCodeLabel")}: </span>{draft.dressCode}</div> : null}
-          </div>
-          )}
-
-          {isSectionVisible(draft.sections, "schedule") && draft.schedule && (
-            <div className="mx-6 border-t border-[#D8D1C7] px-0 pb-2 pt-5 text-center">
-              <h2 className="inv-serif text-xl italic font-normal text-[#403B36]">{t("inv.scheduleTitle")}</h2>
-              <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#5D554D]">{draft.schedule}</p>
-            </div>
-          )}
-
-          {((isSectionVisible(draft.sections, "directions") && draft.directions) ||
-            (isSectionVisible(draft.sections, "accommodation") && draft.accommodation)) && (
-            <div className="mx-6 grid gap-3 pb-5 sm:grid-cols-2">
-              {isSectionVisible(draft.sections, "directions") && draft.directions ? (
-                <div className="rounded-2xl bg-[#F3EFE8] p-4 text-center">
-                  <h2 className="inv-serif text-lg italic font-normal text-[#403B36]">{t("inv.directionsTitle")}</h2>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#5D554D]">{draft.directions}</p>
+            {previewSection(
+              "dressCode",
+              t("tpl.section.dressCode"),
+              draft.dressCode ? (
+                <div className="rounded-2xl bg-[#F3EFE8] p-4 text-center text-sm text-[#5D554D]">
+                  <span className="font-semibold text-[#7A6A5A]">{t("inv.dressCodeLabel")}: </span>
+                  {draft.dressCode}
                 </div>
-              ) : null}
-              {isSectionVisible(draft.sections, "accommodation") && draft.accommodation ? (
-                <div className="rounded-2xl bg-[#F3EFE8] p-4 text-center">
-                  <h2 className="inv-serif text-lg italic font-normal text-[#403B36]">{t("inv.accommodationTitle")}</h2>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#5D554D]">{draft.accommodation}</p>
-                </div>
-              ) : null}
-            </div>
-          )}
+              ) : (
+                <p className="text-center text-xs italic text-[#A79A8B]">{t("tpl.sectionEmpty")}</p>
+              )
+            )}
 
-          {isSectionVisible(draft.sections, "bank") && draft.bankAccount && (
-            <div className="mx-6 pb-6">
+            {previewSection(
+              "schedule",
+              t("tpl.section.schedule"),
+              draft.schedule ? (
+                <div className="text-center">
+                  <h2 className="inv-serif text-xl font-normal italic text-[#403B36]">
+                    {t("inv.scheduleTitle")}
+                  </h2>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#5D554D]">
+                    {draft.schedule}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-center text-xs italic text-[#A79A8B]">{t("tpl.sectionEmpty")}</p>
+              )
+            )}
+
+            {previewSection(
+              "directions",
+              t("tpl.section.directions"),
+              <div className="space-y-2">
+                {draft.directions ? (
+                  <div className="rounded-2xl bg-[#F3EFE8] p-4 text-center">
+                    <h2 className="inv-serif text-lg font-normal italic text-[#403B36]">
+                      {t("inv.directionsTitle")}
+                    </h2>
+                    <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#5D554D]">
+                      {draft.directions}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-center text-xs italic text-[#A79A8B]">{t("tpl.sectionEmpty")}</p>
+                )}
+                {draft.mapUrl ? (
+                  <iframe
+                    src={draft.mapUrl}
+                    title={t("inv.mapTitle")}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="h-40 w-full rounded-2xl border border-[#D8D1C7]"
+                  />
+                ) : null}
+              </div>
+            )}
+
+            {previewSection(
+              "accommodation",
+              t("tpl.section.accommodation"),
+              draft.accommodation ? (
+                <div className="rounded-2xl bg-[#F3EFE8] p-4 text-center">
+                  <h2 className="inv-serif text-lg font-normal italic text-[#403B36]">
+                    {t("inv.accommodationTitle")}
+                  </h2>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#5D554D]">
+                    {draft.accommodation}
+                  </p>
+                </div>
+              ) : (
+                <p className="text-center text-xs italic text-[#A79A8B]">{t("tpl.sectionEmpty")}</p>
+              )
+            )}
+
+            {previewSection(
+              "bank",
+              t("tpl.section.bank"),
               <div className="rounded-2xl border border-[#D8D1C7] bg-white/80 p-4 text-center">
                 <p className="text-sm font-semibold text-[#403B36]">{t("tpl.bankTransfer")}</p>
-                <p className="mt-2 font-mono text-sm tracking-wide text-[#5D554D]">{draft.bankAccount}</p>
+                <p className="mt-2 font-mono text-sm tracking-wide text-[#5D554D]">
+                  {draft.bankAccount || "—"}
+                </p>
                 <p className="mt-1 text-xs text-[#8B8176]">{t("tpl.bankHelp")}</p>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* RSVP form — exactly what the guest answers, including the
-              accommodation question. Non-interactive preview; its switch lives
-              here because RSVP has no input fields of its own. */}
-          <div className="mx-6 border-t border-[#D8D1C7] py-5">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-[10px] uppercase tracking-[0.28em] text-[#8B8176]">
-                {t("tpl.previewRsvp")}
-              </p>
-            </div>
-            {isSectionVisible(draft.sections, "rsvp") && (
-              <div className="mt-3 rounded-xl bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.06)]" aria-hidden="true">
+            {previewSection(
+              "rsvp",
+              t("tpl.section.rsvp"),
+              <div className="rounded-xl bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.06)]" aria-hidden="true">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-[#403B36]">{t("tpl.previewGuest")}</p>
                   <div className="flex gap-1">
@@ -601,25 +710,26 @@ export default function TemplateEditor({
                     </span>
                   </div>
                 </div>
-                <div className="mt-3 border-t border-[#EDE7DD] pt-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[11px] font-medium text-[#5D554D]">
-                      {t("inv.accommodationQuestion")}
-                    </p>
-                  </div>
-                  {isSectionVisible(draft.sections, "accommodationQuestion") && (
-                  <div className="mt-1.5 flex gap-1">
-                    <span
-                      className="rounded-md px-2 py-1 text-[10px] font-medium text-white"
-                      style={{ backgroundColor: draft.primary }}
-                    >
-                      {t("inv.accommodationYes")}
-                    </span>
-                    <span className="rounded-md border border-[#D8D1C7] px-2 py-1 text-[10px] text-[#5D554D]">
-                      {t("inv.accommodationNo")}
-                    </span>
-                  </div>
-                  )}
+              </div>
+            )}
+
+            {previewSection(
+              "accommodationQuestion",
+              t("tpl.section.accommodationQuestion"),
+              <div className="rounded-xl bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.06)]" aria-hidden="true">
+                <p className="text-[11px] font-medium text-[#5D554D]">
+                  {t("inv.accommodationQuestion")}
+                </p>
+                <div className="mt-1.5 flex gap-1">
+                  <span
+                    className="rounded-md px-2 py-1 text-[10px] font-medium text-white"
+                    style={{ backgroundColor: draft.primary }}
+                  >
+                    {t("inv.accommodationYes")}
+                  </span>
+                  <span className="rounded-md border border-[#D8D1C7] px-2 py-1 text-[10px] text-[#5D554D]">
+                    {t("inv.accommodationNo")}
+                  </span>
                 </div>
               </div>
             )}

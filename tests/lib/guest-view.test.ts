@@ -99,3 +99,44 @@ describe("filterGuests", () => {
     expect(filterGuests(guests, { search: "zzz" })).toEqual([]);
   });
 });
+
+describe("filterGuests — accommodation", () => {
+  const rows: GuestCardData[] = [
+    makeGuest({ id: "yes1", fullName: "Necesita cama", needsAccommodation: true }),
+    makeGuest({ id: "yes2", fullName: "También cama", needsAccommodation: true }),
+    makeGuest({ id: "no1", fullName: "No necesita", needsAccommodation: false }),
+    makeGuest({ id: "unk1", fullName: "Sin responder", needsAccommodation: null }),
+    makeGuest({ id: "unk2", fullName: "Sin dato" }),
+  ];
+  const ids = (f: Parameters<typeof filterGuests>[1]) =>
+    filterGuests(rows, f).map((g) => g.id);
+
+  it("keeps only guests who said yes", () => {
+    expect(ids({ accommodation: "yes" })).toEqual(["yes1", "yes2"]);
+  });
+
+  it("keeps only guests who said no", () => {
+    expect(ids({ accommodation: "no" })).toEqual(["no1"]);
+  });
+
+  it("treats missing and null answers as unanswered", () => {
+    expect(ids({ accommodation: "unknown" })).toEqual(["unk1", "unk2"]);
+  });
+
+  it("keeps everyone when no accommodation filter is set", () => {
+    expect(ids({})).toHaveLength(rows.length);
+    expect(ids({ accommodation: "" })).toHaveLength(rows.length);
+  });
+
+  it("combines with the RSVP filter", () => {
+    const confirmedYes = rows.map((g) =>
+      g.needsAccommodation === true ? { ...g, rsvpStatus: "confirmed" } : g
+    );
+    expect(
+      filterGuests(confirmedYes, { accommodation: "yes", rsvpStatus: "confirmed" }).map((g) => g.id)
+    ).toEqual(["yes1", "yes2"]);
+    expect(
+      filterGuests(confirmedYes, { accommodation: "yes", rsvpStatus: "declined" })
+    ).toEqual([]);
+  });
+});
