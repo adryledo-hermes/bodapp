@@ -183,8 +183,39 @@ docker compose up -d postgres
 # --- 6. Migrations against the NEW image, before any traffic switches ------
 # (`prisma migrate deploy` — idempotent; a failure aborts here, leaving the
 #  old app container serving.)
-echo "==> [deploy] applying database migrations..."
-docker compose run --rm migrate
+#
+# A node process is the heaviest thing this deploy starts, and this box has
+# 1.9GB with no swap: on 2026-12-13 a migrate container that had only been
+# *created* took the host down hard enough that sshd stopped answering for 60s
+# ("Timeout, server … not responding", exit 255), twice. Most deploys ship no
+# schema change at all, so ask postgres first — a psql query costs a few MB —
+# and only pay for node when there is something real to apply.
+pending_migrations() {
+  local applied dir name
+  if ! applied="$(docker compose exec -T postgres sh -c \
+      'psql -qtA -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+         -c "select migration_name from _prisma_migrations where finished_at is not null"' \
+      2>/dev/null)"; then
+    # No _prisma_migrations table yet (fresh DB) or psql unavailable: we cannot
+    # prove there is nothing to do, so let prisma decide.
+    echo "unknown"
+    return 0
+  fi
+  for dir in prisma/migrations/*/; do
+    [ -d "$dir" ] || continue
+    name="$(basename "$dir")"
+    printf '%s\n' "$applied" | grep -Fxq "$name" || echo "$name"
+  done
+}
+
+PENDING="$(pending_migrations)"
+if [ -n "$PENDING" ]; then
+  echo "==> [deploy] migrations to apply:"
+  printf '%s\n' "$PENDING" | sed 's/^/      /'
+  docker compose run --rm migrate
+else
+  echo "==> [deploy] no pending migrations — migrate container skipped"
+fi
 
 # --- 7. Graceful swap: recreate ONLY the app container ---------------------
 # --no-deps: postgres/migrate are not touched (migrate already ran above).

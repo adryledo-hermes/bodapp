@@ -35,17 +35,19 @@ services:
       # keep `docker compose up` working out of the box. Set POSTGRES_PASSWORD
       # (and the matching password in DATABASE_URL) in .env to override.
       DATABASE_URL: postgresql://${POSTGRES_USER:-bodapp}:${POSTGRES_PASSWORD:-bodapp}@postgres:5432/${POSTGRES_DB:-bodapp}?schema=public
+      # Ceiling for the node process itself, on top of mem_limit below.
+      NODE_OPTIONS: "--max-old-space-size=192"
     depends_on:
       postgres:
         condition: service_healthy
     command: ["sh", "-c", "npx --no-install prisma migrate deploy"]
-    # Hard memory ceiling: this box has 1.9GB and no swap. Without a cap, a
-    # starting node process can push the host into unreclaimable pressure,
-    # at which point sshd stops answering and the deploy dies as
-    # "Timeout, server ... not responding" (exit 255) instead of a real error.
-    # 640MB is ~3x what `prisma migrate deploy` needs; exceeding it now fails
-    # the migration cleanly instead of freezing the machine.
-    mem_limit: 640m
+    # Hard memory ceilings: this box has 1.9GB and no swap, and a starting node
+    # process that exceeds the headroom drags the host into a full stall — sshd
+    # stops answering, the workflow reports "Timeout, server … not responding"
+    # (exit 255) and nothing is logged. 320MB is ~2x what `prisma migrate
+    # deploy` needs; exceeding it now fails this step with 137, cleanly, while
+    # the old app container keeps serving.
+    mem_limit: 320m
 
   app:
     build: .
