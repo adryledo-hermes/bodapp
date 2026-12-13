@@ -93,16 +93,21 @@ Email (SendPulse — validation / password recovery): [`src/lib/email/README.md`
   `tailscale serve --https=8443` (no funnel → nothing is public):
   `https://<host>.<tailnet>.ts.net:8443/`. Details:
   [`deploy/dozzle/README.md`](deploy/dozzle/README.md).
-- **Image:** multi-stage `Dockerfile` — `node:22-alpine`, webpack build
-  (`next build --webpack`), Next.js standalone `server.js`, runs as non-root,
-  listens on port **3001**, published **loopback-only** (`127.0.0.1:3001`).
+- **Image:** multi-stage `Dockerfile` — `node:22.22.3-alpine` with **npm 12.2.3**
+  pinned, webpack build (`next build --webpack`), Next.js standalone
+  `server.js`, runs as non-root, listens on port **3001**, published
+  **loopback-only** (`127.0.0.1:3001`). Built on the GitHub runner's
+  `build` job and pushed to **GHCR** (`ghcr.io/<owner>/<repo>:<sha>`, package
+  **public**); the VPS only pulls it — `next build` on the 1-vCPU / 1.9 GB box
+  froze the host and killed deploys at `exit 255`.
 - **Compose:** `docker-compose.yml` stacks `postgres` (healthchecked) +
   `migrate` (one-shot) + `app` (healthchecked on `/healthz`, graceful
   `stop_grace_period`); photos mount `./storage:/app/storage`.
 - **Pipelines (strictly separated):** [`deploy.yml`](.github/workflows/deploy.yml)
-  = business logic — builds while the old container serves, migrates, swaps
-  **only the app container**, gates on `/healthz`, asserts the loopback bind,
-  rolls back the image on failure. [`infra.yml`](.github/workflows/infra.yml)
+  = business logic — `build` job builds the image on the runner and pushes it
+  to GHCR, then `deploy` pulls it, migrates, swaps **only the app container**,
+  gates on `/healthz`, asserts the loopback bind, rolls back the image on
+  failure. [`infra.yml`](.github/workflows/infra.yml)
   = infrastructure — Caddy config/certs + TLS gate, plus the Dozzle log
   viewer. Neither touches the
   other's domain. Both reach the VPS over **Tailscale**: the runner joins

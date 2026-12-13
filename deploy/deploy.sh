@@ -12,7 +12,9 @@
 #   0. disk pre-flight: prune reclaimable docker disk (builder cache +
 #      dangling images), fail fast with df output if still too low
 #   1. fetch code (storage/ photos preserved)
-#   2. build the new image WHILE the old container keeps serving
+#   2. obtain the new image: PULL the CI-built one when IMAGE_REF is set
+#      (default path — GitHub Actions builds it, so this box never compiles),
+#      otherwise build locally; the old container keeps serving either way
 #   3. run prisma migrations against the new image
 #   4. recreate ONLY the app container — postgres stays up untouched
 #   5. gate on health: GET http://127.0.0.1:3001/healthz, then assert
@@ -26,15 +28,25 @@
 # Env vars read:
 #   REPO_DIR - absolute path to the checked-out repo (default /opt/bodapp)
 #   BRANCH   - git branch to deploy (default main)
+#   IMAGE_REF - prebuilt image to pull, e.g. ghcr.io/owner/bodapp:<sha>.
+#               Empty (manual run) → build locally with docker compose.
+#               A failed pull falls back to the local build with a loud
+#               warning, so a private/unpublished package never blocks a
+#               deploy.
+#   GHCR_USER / GHCR_TOKEN - optional registry credentials, used only when
+#               an anonymous pull fails (public packages need neither).
 #   APP_PORT - obsolete, ignored. The port is fixed at 3001.
 #   DEPLOY_MIN_FREE_KB   - fail before building when / has less free space
-#                          (default 6291456 KiB = 6GiB; lower it on a small
-#                          volume rather than skipping the pre-flight)
+#                          (default 6291456 KiB = 6GiB for a local build,
+#                          2097152 KiB = 2GiB when only pulling)
 # ------------------------------------------------------------------
 set -euo pipefail
 
 REPO_DIR="${REPO_DIR:-/opt/bodapp}"
 BRANCH="${BRANCH:-main}"
+IMAGE_REF="${IMAGE_REF:-}"
+GHCR_USER="${GHCR_USER:-}"
+GHCR_TOKEN="${GHCR_TOKEN:-}"
 APP_HOST="127.0.0.1"
 APP_PORT="3001"   # compose publishes 127.0.0.1:3001:3001 (loopback-only)
 
@@ -83,6 +95,10 @@ echo "==> [deploy] disk after prune:"; df -h / | tail -1
 docker system df || true
 
 MIN_FREE_KB="${DEPLOY_MIN_FREE_KB:-6291456}"   # 6 GiB
+if [ -n "$IMAGE_REF" ]; then
+  # Pulling needs far less headroom than a full `next build`.
+  MIN_FREE_KB="${DEPLOY_MIN_FREE_KB:-2097152}"  # 2 GiB
+fi
 AVAIL_KB="$(df -kP / | awk 'NR==2 {print $4}')"
 if [ "${AVAIL_KB:-0}" -lt "$MIN_FREE_KB" ]; then
   echo "==> [deploy] FAIL — only ${AVAIL_KB} KiB free on / after pruning (need ${MIN_FREE_KB})." >&2
@@ -96,13 +112,45 @@ if [ "${AVAIL_KB:-0}" -lt "$MIN_FREE_KB" ]; then
 fi
 
 # --- 3. Snapshot the running image for rollback ----------------------------
-# (Must run BEFORE `docker compose build`, which re-tags bodapp-app:latest.)
+# (Must run BEFORE the pull/retag or `docker compose build`, both of which
+# re-point bodapp-app:latest.)
 PREV_IMAGE_ID="$(docker inspect -f '{{.Image}}' bodapp-app 2>/dev/null || true)"
 
-# --- 4. Build the new image FIRST — the old container keeps serving --------
-# `app` and `migrate` share one Dockerfile, so layers are cache-shared.
-echo "==> [deploy] building image (previous container keeps serving)..."
-docker compose build
+# --- 4. Obtain the new image — the old container keeps serving -------------
+# Preferred path: CI already built it (IMAGE_REF). Pull + retag, so this box
+# never runs `next build` — that build is what exhausted its 1.9 GB of RAM,
+# froze sshd and killed the deploy at exit 255.
+# `migrate` has a build: section but no image: line, so compose would rebuild
+# it on `docker compose run` unless it is tagged too — both names get the
+# pulled image.
+if [ -n "$IMAGE_REF" ]; then
+  echo "==> [deploy] pulling prebuilt image ${IMAGE_REF} ..."
+  pulled=0
+  if docker pull "$IMAGE_REF"; then
+    pulled=1
+  elif [ -n "$GHCR_TOKEN" ]; then
+    echo "==> [deploy] anonymous pull failed — retrying with registry credentials"
+    printf '%s' "$GHCR_TOKEN" | docker login "${IMAGE_REF%%/*}" \
+      -u "${GHCR_USER:-github}" --password-stdin || true
+    if docker pull "$IMAGE_REF"; then pulled=1; fi
+  fi
+  if [ "$pulled" = 1 ]; then
+    docker tag "$IMAGE_REF" bodapp-app:latest
+    docker tag "$IMAGE_REF" bodapp-migrate:latest
+    echo "==> [deploy] image ready: ${IMAGE_REF}"
+  else
+    echo "==> [deploy] WARN — could not pull ${IMAGE_REF}." >&2
+    echo "    Likely the GHCR package is still private or unpublished (it is" >&2
+    echo "    created by the first green Build job). Falling back to a local" >&2
+    echo "    build — slow and memory-hungry on this box, the very thing the" >&2
+    echo "    CI build exists to avoid." >&2
+    echo "    Fix: repo -> Packages -> bodapp -> Package settings -> visibility Public." >&2
+    docker compose build
+  fi
+else
+  echo "==> [deploy] no IMAGE_REF — building locally (previous container keeps serving)..."
+  docker compose build
+fi
 
 # --- 5. Postgres: start if down, otherwise leave it running untouched ------
 docker compose up -d postgres
