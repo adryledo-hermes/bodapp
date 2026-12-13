@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
-import { isValidHexColor } from "@/lib/invitation";
+import { isValidHexColor, isSectionVisible } from "@/lib/invitation";
 import { type RsvpStatus } from "@/lib/rsvp";
 import type { InvitationView } from "@/lib/invitation-public";
 import { ALLERGY_OPTIONS, MUSIC_GENRES, mergeCustomTags } from "@/lib/guests";
@@ -247,13 +247,13 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
           </div>
 
           <div className="space-y-8 px-6 py-9 sm:px-10">
-            {content.message ? (
+            {isSectionVisible(content.sections, "message") && content.message ? (
               <p className="inv-serif mx-auto max-w-xl text-center text-xl italic leading-relaxed text-[#5D554D]">
                 {content.message}
               </p>
             ) : null}
 
-            {countdown && (
+            {isSectionVisible(content.sections, "countdown") && countdown && (
               <section className="border-y border-[#D8D1C7] py-5 text-center" aria-label={t("inv.countdown")}>
                 <p className="text-[10px] uppercase tracking-[0.28em] text-[#8B8176]">{t("inv.countdown")}</p>
                 <div className="mt-3 flex justify-center gap-6 text-[#7A6A5A]">
@@ -264,27 +264,32 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
               </section>
             )}
 
-            <div className="grid gap-3 rounded-2xl bg-[#F3EFE8] p-5 text-center sm:grid-cols-2"> 
-              {detail(t("inv.dateLabel"), content.date)}
-              {detail(t("inv.timeLabel"), content.time)}
-              {detail(t("inv.venueLabel"), content.venue)}
-              {detail(t("inv.dressCodeLabel"), content.dressCode)}
-            </div>
+            {isSectionVisible(content.sections, "details") && (
+              <div className="grid gap-3 rounded-2xl bg-[#F3EFE8] p-5 text-center sm:grid-cols-2"> 
+                {detail(t("inv.dateLabel"), content.date)}
+                {detail(t("inv.timeLabel"), content.time)}
+                {detail(t("inv.venueLabel"), content.venue)}
+                {detail(t("inv.dressCodeLabel"), content.dressCode)}
+              </div>
+            )}
 
-            {content.schedule ? (
+            {isSectionVisible(content.sections, "schedule") && content.schedule ? (
               <section className="border-t border-[#D8D1C7] pt-6">
                 <h2 className="inv-serif text-center text-2xl italic font-normal text-[#403B36]">{t("inv.scheduleTitle")}</h2>
                 <p className="mt-3 whitespace-pre-line text-center text-sm leading-7 text-[#5D554D]">{content.schedule}</p>
               </section>
             ) : null}
 
-            {(content.directions || content.accommodation || content.mapUrl) ? (
+            {((isSectionVisible(content.sections, "directions") &&
+              (content.directions || content.mapUrl)) ||
+              (isSectionVisible(content.sections, "accommodation") &&
+                content.accommodation)) ? (
               <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
-                  {content.directions ? <section className="min-w-0 rounded-2xl bg-[#F3EFE8] p-5 text-center"><h2 className="inv-serif text-xl italic font-normal">{t("inv.directionsTitle")}</h2><p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-[#5D554D]">{content.directions}</p></section> : null}
-                  {content.accommodation ? <section className="min-w-0 rounded-2xl bg-[#F3EFE8] p-5 text-center"><h2 className="inv-serif text-xl italic font-normal">{t("inv.accommodationTitle")}</h2><p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-[#5D554D]">{content.accommodation}</p></section> : null}
+                  {isSectionVisible(content.sections, "directions") && content.directions ? <section className="min-w-0 rounded-2xl bg-[#F3EFE8] p-5 text-center"><h2 className="inv-serif text-xl italic font-normal">{t("inv.directionsTitle")}</h2><p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-[#5D554D]">{content.directions}</p></section> : null}
+                  {isSectionVisible(content.sections, "accommodation") && content.accommodation ? <section className="min-w-0 rounded-2xl bg-[#F3EFE8] p-5 text-center"><h2 className="inv-serif text-xl italic font-normal">{t("inv.accommodationTitle")}</h2><p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-[#5D554D]">{content.accommodation}</p></section> : null}
                 </div>
-                {content.mapUrl ? (
+                {isSectionVisible(content.sections, "directions") && content.mapUrl ? (
                   <div className="overflow-hidden rounded-2xl border border-[#D8D1C7] bg-[#FCFAF6]">
                     <iframe
                       src={content.mapUrl}
@@ -299,7 +304,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
               </div>
             ) : null}
 
-            {bankAccount ? (
+            {isSectionVisible(content.sections, "bank") && bankAccount ? (
               <div className="rounded-2xl border border-slate-200 p-5">
                 <p className="text-sm font-semibold text-slate-900">{t("inv.bankTransfer")}</p>
                 <p className="mt-2 font-mono text-sm tracking-wide text-slate-700">{bankAccount}</p>
@@ -308,6 +313,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
             ) : null}
 
             {/* RSVP Form */}
+            {isSectionVisible(content.sections, "rsvp") && (
             <form onSubmit={handleSubmit} className="space-y-5">
               <h2 className="text-lg font-semibold text-slate-900">
                 {t("inv.confirmTitle")}
@@ -379,6 +385,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
                 </p>
               )}
             </form>
+            )}
           </div>
         </div>
       </div>
