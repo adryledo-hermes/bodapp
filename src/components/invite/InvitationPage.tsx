@@ -33,6 +33,7 @@ export interface GuestDraft {
   allergyOther: string;
   selectedGenres: string[];
   genreOther: string;
+  needsAccommodation: boolean | null;
 }
 
 function initDraft(g: InvitationView["invitees"][number]): GuestDraft {
@@ -50,6 +51,7 @@ function initDraft(g: InvitationView["invitees"][number]): GuestDraft {
     ),
     genreOther:
       g.musicPrefs.find((m) => !(MUSIC_GENRES as readonly string[]).includes(m)) ?? "",
+    needsAccommodation: g.needsAccommodation ?? null,
   };
 }
 
@@ -173,6 +175,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
         plusOneName: d.bringsPlusOne ? (d.plusOneName.trim() || null) : null,
         allergies: mergeCustomTags(d.selectedAllergies, d.allergyOther),
         musicPrefs: mergeCustomTags(d.selectedGenres, d.genreOther),
+        needsAccommodation: d.needsAccommodation,
       }));
       const res = await fetch("/api/rsvp", {
         method: "POST",
