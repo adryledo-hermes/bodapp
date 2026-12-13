@@ -62,49 +62,49 @@ git reset --hard origin/"$BRANCH"
 # without -x, and the pipeline rewrites it before this script runs anyway.)
 git clean -fd -e storage/
 
+# --- 1b. Restart on the script we just checked out -------------------------
+# bash reads a script file as it executes it, so the `git reset --hard` above
+# only replaces deploy.sh ON DISK — this process keeps running the PREVIOUS
+# version to the end. That is why a merged deploy fix takes an extra deploy to
+# have any effect (exactly what happened with the prune rewrite: the run right
+# after the merge still printed the old two lines and reclaimed 0B). Re-exec
+# once, after the checkout, so a deploy always runs the code it just fetched.
+if [ "${DEPLOY_REEXEC:-0}" != "1" ]; then
+  export DEPLOY_REEXEC=1
+  exec bash "$0" "$@"
+fi
+
 # --- 2. Photo-storage mount must be writable by the container (uid 1001) ---
 mkdir -p storage/photos
 chown -R 1001:1001 storage 2>/dev/null \
   || chmod -R 777 storage 2>/dev/null \
   || true
 
-# --- 2b. Disk pre-flight: reclaim build disk BEFORE building ---------------
-# Every deploy leaves a full `next build` in the builder cache and failed
-# runs leave even more behind; the runner targets then COPY node_modules +
-# .next/standalone twice (app + migrate), so a full volume kills the build
-# minutes later with "no space left on device" (Dockerfile:73). Prune ONLY
-# reclaimable disk:
-#   - builder cache: ALL unused records (-a). Records shared with the
-#     existing images are docker's "active" set and survive this prune,
-#     so the next build still starts warm. (The old --keep-storage SIZE
-#     CAP pruned NOTHING whenever the cache sat below the cap — the
-#     exact no-op seen in the failed run: cache 5.37GB < 6GiB cap,
-#     0B reclaimed, gate tripped. Docker 29 also renamed that flag to
-#     --reserved-space with changed semantics, so we no longer pass any
-#     space flag: -a reclaim semantics are stable across versions.)
-#   - DANGLING (untagged) images only. The running image is tagged and the
-#     rollback snapshot (next step) reads it off the running container, so
-#     this can never take away the rollback target.
+# --- 2b. Disk pre-flight: reclaim docker disk BEFORE pulling ----------------
+# This box runs at 38GB total, and a run that starts with ~3GB free dies while
+# creating the migrate container: the host stops answering sshd for 60s and the
+# workflow reports "Timeout, server not responding" / exit 255. Nothing needs to
+# be built here any more (CI builds the image), so reclaiming is cheap and safe.
+#
+# The previous block (builder prune -af + image prune -f) reported
+# "Total reclaimed space: 0B" on a 91%-full volume, for three separate reasons:
+#   1. `image prune -f` only drops DANGLING layers. The GBs of old
+#      `ghcr.io/...:<sha>` tags are unused but tagged → they need -a.
+#   2. Docker 29 keeps a default "reserved space" for the build cache, so
+#      `builder prune -a` leaves the cache in place while it sits under that
+#      reservation → pass --reserved-space 0 (fall back on older CLIs).
+#   3. Volumes were never pruned: 16 volumes, 4.5GB, 98% unused.
+#
+# Order matters: stopped containers first (their images become reclaimable),
+# then images, then the build cache, then volumes — dangling volumes of THIS
+# compose project only, since other projects live on this host. The running app
+# container keeps its own image, so the rollback snapshot taken in the next
+# step is never at risk.
 # df output stays in the log before/after, so a failure is diagnosable from
 # the workflow run alone.
 echo "==> [deploy] disk before prune:"; df -h / | tail -1
 docker system df || true
 
-# Reclaim for real. The previous block (builder prune -af + image prune -f)
-# reclaimed 0B on a 91%-full volume, which is what killed the deploy at
-# `docker compose run migrate` (container created, then the box stopped
-# answering sshd for 60s → "Timeout, server not responding", exit 255).
-# Three reasons it was a no-op, fixed one by one below:
-#   1. `image prune -f` only drops DANGLING layers. The 2.4GB of old
-#      `ghcr.io/...:<sha>` tags are unused but not dangling → need -a.
-#   2. Docker 29 keeps a default "reserved space" for the build cache, so
-#      `builder prune -a` leaves 3.7GB in place whenever the cache sits below
-#      that reservation → pass --reserved-space 0 (fall back on older CLIs).
-#   3. Nothing ever pruned VOLUMES: 16 volumes, 4.4GB, 98% unused. Only
-#      dangling volumes OF THIS PROJECT are touched; the postgres volume is
-#      in use and any other project's volumes are never eligible.
-# Order matters: stopped containers first (their images become reclaimable),
-# images last-but-one, volumes only after the project filter.
 docker container prune -f || true
 docker builder prune -af --reserved-space 0 2>/dev/null \
   || docker builder prune -af \
