@@ -49,6 +49,7 @@ interface ViewGuest {
   plusOneAllowed: boolean;
   plusOneName: null;
   rsvpStatus: RsvpStatus;
+  needsAccommodation: boolean | null;
 }
 
 function guest(
@@ -62,6 +63,7 @@ function guest(
     plusOneAllowed: false,
     plusOneName: null,
     rsvpStatus: "pending",
+    needsAccommodation: null,
     ...overrides,
   };
 }
@@ -248,6 +250,7 @@ describe("POST /api/rsvp", () => {
           plusOneAllowed: false,
           plusOneName: null,
           rsvpStatus: "pending",
+          needsAccommodation: null,
         },
         {
           id: "g-luis",
@@ -259,6 +262,7 @@ describe("POST /api/rsvp", () => {
           plusOneAllowed: false,
           plusOneName: null,
           rsvpStatus: "confirmed",
+          needsAccommodation: null,
         },
       ],
       greeting: "¡Hola, Ana y Luis!",

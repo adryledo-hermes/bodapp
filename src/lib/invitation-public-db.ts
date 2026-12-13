@@ -27,6 +27,7 @@ const GUEST_SELECT = {
   rsvpStatus: true,
   tableId: true,
   notes: true,
+  needsAccommodation: true,
 } as const;
 
 /**
