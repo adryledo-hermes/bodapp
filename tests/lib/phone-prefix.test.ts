@@ -4,6 +4,9 @@ import {
   splitPhone,
   joinPhone,
   ensureInternational,
+  flagEmoji,
+  isoForDial,
+  countryOptions,
   DEFAULT_DIAL_CODE,
 } from "@/lib/phone-prefix";
 
@@ -64,6 +67,58 @@ describe("joinPhone", () => {
     expect(joinPhone("", "")).toBe("");
     expect(joinPhone("+34", "")).toBe("");
     expect(joinPhone("", "600")).toBe("600");
+  });
+});
+
+describe("flagEmoji", () => {
+  it("builds the regional-indicator pair for a country", () => {
+    expect(flagEmoji("ES")).toBe("\u{1F1EA}\u{1F1F8}");
+    expect(flagEmoji("gb")).toBe("\u{1F1EC}\u{1F1E7}");
+    expect(flagEmoji("PT")).toBe("\u{1F1F5}\u{1F1F9}");
+  });
+
+  it("returns empty for junk", () => {
+    expect(flagEmoji("")).toBe("");
+    expect(flagEmoji("E")).toBe("");
+    expect(flagEmoji("ESP")).toBe("");
+    expect(flagEmoji("12")).toBe("");
+  });
+});
+
+describe("isoForDial", () => {
+  it("finds the country for a dial code", () => {
+    expect(isoForDial("+34")).toBe("ES");
+    expect(isoForDial("+33")).toBe("FR");
+    expect(isoForDial("+352")).toBe("LU");
+  });
+
+  it("returns null for unknown dial codes", () => {
+    expect(isoForDial("+999")).toBeNull();
+    expect(isoForDial("")).toBeNull();
+  });
+});
+
+describe("countryOptions", () => {
+  it("puts Spain first and includes every known country", () => {
+    const options = countryOptions("es");
+    expect(options[0]).toMatchObject({ iso: "ES", dial: "+34" });
+    expect(options.length).toBeGreaterThan(50);
+    const isos = options.map((o) => o.iso);
+    expect(new Set(isos).size).toBe(isos.length);
+  });
+
+  it("carries a flag and a localised name for each country", () => {
+    const spain = countryOptions("es").find((o) => o.iso === "ES");
+    expect(spain?.flag).toBe("\u{1F1EA}\u{1F1F8}");
+    expect(spain?.name).toBe("España");
+
+    const uk = countryOptions("en").find((o) => o.iso === "GB");
+    expect(uk?.name).toBe("United Kingdom");
+  });
+
+  it("keeps the dial code in sync with the map", () => {
+    const fr = countryOptions("fr").find((o) => o.iso === "FR");
+    expect(fr?.dial).toBe("+33");
   });
 });
 

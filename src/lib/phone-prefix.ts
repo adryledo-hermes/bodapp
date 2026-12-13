@@ -97,6 +97,62 @@ export function browserDialCode(): string {
   return dialCodeForRegion(navigator.language);
 }
 
+/** ISO 3166-1 alpha-2 → regional-indicator flag emoji ("ES" → "🇪🇸"). */
+export function flagEmoji(iso: string): string {
+  const letters = String(iso ?? "")
+    .toUpperCase()
+    .replace(/[^A-Z]/g, "");
+  if (letters.length !== 2) return "";
+  return String.fromCodePoint(
+    ...[...letters].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65)
+  );
+}
+
+/** First ISO code known to use a dial code ("+1" → "US"), or null. */
+export function isoForDial(dial: string): string | null {
+  const target = String(dial ?? "").trim();
+  const entry = Object.entries(COUNTRY_TO_DIAL).find(([, d]) => d === target);
+  return entry ? entry[0] : null;
+}
+
+export type CountryOption = {
+  iso: string;
+  dial: string;
+  flag: string;
+  name: string;
+};
+
+/**
+ * Country list for the prefix dropdown, with flag emoji and a localised name
+ * (Intl.DisplayNames). Spain sorts first — the app's primary market — then
+ * everything alphabetically in the given locale.
+ */
+export function countryOptions(locale: string = "es"): CountryOption[] {
+  let displayNames: Intl.DisplayNames | null = null;
+  try {
+    displayNames = new Intl.DisplayNames([locale], { type: "region" });
+  } catch {
+    displayNames = null;
+  }
+
+  const options: CountryOption[] = Object.entries(COUNTRY_TO_DIAL).map(
+    ([iso, dial]) => ({
+      iso,
+      dial,
+      flag: flagEmoji(iso),
+      name: displayNames?.of(iso) ?? iso,
+    })
+  );
+
+  const collator = new Intl.Collator(locale, { sensitivity: "base" });
+  options.sort((a, b) => {
+    if (a.iso === "ES") return -1;
+    if (b.iso === "ES") return 1;
+    return collator.compare(a.name, b.name);
+  });
+  return options;
+}
+
 /**
  * Split a stored phone ("+34 600 000 000" / "+34600000000" / "600 000 000")
  * into { prefix: "+34"|"", number: "600 000 000" }. When there's no leading

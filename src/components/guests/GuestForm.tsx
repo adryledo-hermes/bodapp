@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { translate, type Locale } from "@/lib/i18n";
-import { browserDialCode, joinPhone } from "@/lib/phone-prefix";
+import PhoneField from "@/components/ui/PhoneField";
 import {
   GUEST_CONTEXTS,
   ALLERGY_OPTIONS,
@@ -22,8 +22,7 @@ export default function GuestForm({ locale }: { locale: Locale }) {
   const [alias, setAlias] = useState("");
   const [contextSelect, setContextSelect] = useState("");
   const [contextOther, setContextOther] = useState("");
-  const [phonePrefix, setPhonePrefix] = useState(browserDialCode());
-  const [phoneNumber, setPhoneNumber] = useState("");
+  const [phone, setPhone] = useState("");
   const [plusOneAllowed, setPlusOneAllowed] = useState(false);
   const [plusOneName, setPlusOneName] = useState("");
   const [isChild, setIsChild] = useState(false);
@@ -46,8 +45,7 @@ export default function GuestForm({ locale }: { locale: Locale }) {
     setAlias("");
     setContextSelect("");
     setContextOther("");
-    setPhonePrefix(browserDialCode());
-    setPhoneNumber("");
+    setPhone("");
     setPlusOneAllowed(false);
     setPlusOneName("");
     setPaperInvitation(false);
@@ -83,7 +81,7 @@ export default function GuestForm({ locale }: { locale: Locale }) {
             contextSelect === "Otro"
               ? contextOther.trim() || null
               : contextSelect || null,
-          phone: isChild ? null : joinPhone(phonePrefix, phoneNumber),
+          phone: isChild ? null : phone,
           plusOneAllowed,
           plusOneName:
             plusOneAllowed && plusOneName.trim() ? plusOneName.trim() : null,
@@ -221,34 +219,16 @@ export default function GuestForm({ locale }: { locale: Locale }) {
         </div>
 
         {!isChild && (
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="guestPhone">
-              {t("guest.phone")} {isChild ? "" : "*"}
-            </label>
-            <div className="flex items-center gap-2">
-              <input
-                id="guestPhonePrefix"
-                type="tel"
-                value={phonePrefix}
-                onChange={(e) => setPhonePrefix(e.target.value)}
-                placeholder="+34"
-                aria-label={t("guest.phonePrefix")}
-                className="w-24 rounded-lg border border-slate-300 px-2 py-2 text-sm focus:border-indigo-400 focus:outline-none"
-                inputMode="tel"
-                autoComplete="tel-country-code"
-              />
-              <input
-                id="guestPhone"
-                type="tel"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                placeholder={t("guest.phoneHint")}
-                className={`flex-1 ${inputClassName}`}
-                autoComplete="tel-national"
-                required={!isChild}
-              />
-            </div>
-          </div>
+          <PhoneField
+            id="guestPhone"
+            label={t("guest.phone")}
+            value={phone}
+            onChange={setPhone}
+            locale={locale}
+            prefixLabel={t("guest.phonePrefix")}
+            placeholder="600 000 000"
+            required
+          />
         )}
 
         <div className="flex items-center gap-2">
