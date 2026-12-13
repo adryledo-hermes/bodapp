@@ -89,8 +89,33 @@ chown -R 1001:1001 storage 2>/dev/null \
 # the workflow run alone.
 echo "==> [deploy] disk before prune:"; df -h / | tail -1
 docker system df || true
-docker builder prune -af || true
-docker image prune -f || true
+
+# Reclaim for real. The previous block (builder prune -af + image prune -f)
+# reclaimed 0B on a 91%-full volume, which is what killed the deploy at
+# `docker compose run migrate` (container created, then the box stopped
+# answering sshd for 60s → "Timeout, server not responding", exit 255).
+# Three reasons it was a no-op, fixed one by one below:
+#   1. `image prune -f` only drops DANGLING layers. The 2.4GB of old
+#      `ghcr.io/...:<sha>` tags are unused but not dangling → need -a.
+#   2. Docker 29 keeps a default "reserved space" for the build cache, so
+#      `builder prune -a` leaves 3.7GB in place whenever the cache sits below
+#      that reservation → pass --reserved-space 0 (fall back on older CLIs).
+#   3. Nothing ever pruned VOLUMES: 16 volumes, 4.4GB, 98% unused. Only
+#      dangling volumes OF THIS PROJECT are touched; the postgres volume is
+#      in use and any other project's volumes are never eligible.
+# Order matters: stopped containers first (their images become reclaimable),
+# images last-but-one, volumes only after the project filter.
+docker container prune -f || true
+docker builder prune -af --reserved-space 0 2>/dev/null \
+  || docker builder prune -af \
+  || true
+# -a: every image not referenced by a container. The running app container
+# (and therefore the rollback snapshot taken in the next step) keeps its own.
+docker image prune -af || true
+# Dangling volumes of THIS compose project only (name: bodapp). No fallback to
+# an unfiltered prune: other projects live on this host.
+docker volume prune -f --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-bodapp}" || true
+
 echo "==> [deploy] disk after prune:"; df -h / | tail -1
 docker system df || true
 
