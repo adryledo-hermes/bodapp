@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   DEFAULT_TEMPLATE,
   DEFAULT_VISIBLE_SECTIONS,
@@ -20,6 +21,15 @@ interface TemplateEditorProps {
   initialCoupleNameA?: string;
   initialCoupleNameB?: string;
   locale: Locale;
+  /** Template being edited (null = no template saved yet). */
+  templateId: string | null;
+  templateName: string;
+  templates: Array<{
+    id: string;
+    name: string;
+    version: number;
+    invitationCount: number;
+  }>;
 }
 
 interface DraftState {
@@ -75,7 +85,16 @@ export default function TemplateEditor({
   initialCoupleNameA = "",
   initialCoupleNameB = "",
   locale,
+  templateId,
+  templateName,
+  templates,
 }: TemplateEditorProps) {
+  const t = (key: string, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+  const router = useRouter();
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const [switchError, setSwitchError] = useState("");
   const [draft, setDraft] = useState<DraftState>(() =>
     toDraft(initialContent, initialBankAccount)
   );
@@ -87,11 +106,29 @@ export default function TemplateEditor({
     text: string;
   } | null>(null);
 
-  const t = (key: string, vars?: Record<string, string | number>) =>
-    translate(locale, key, vars);
-
   const set = (key: keyof Omit<DraftState, "sections">, value: string) =>
     setDraft((d) => ({ ...d, [key]: value }));
+
+  function goToTemplate(id: string) {
+    router.push(`/invitacion?template=${encodeURIComponent(id)}`);
+  }
+
+  async function createTemplate() {
+    setSwitchError("");
+    const res = await fetch("/api/invitation-templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: newName }),
+    });
+    if (!res.ok) {
+      setSwitchError(t("tpl.errTemplateName"));
+      return;
+    }
+    const data = await res.json();
+    setCreating(false);
+    setNewName("");
+    goToTemplate(data.template.id);
+  }
 
   const toggleSection = (key: SectionKey) =>
     setDraft((d) => ({
@@ -150,6 +187,7 @@ export default function TemplateEditor({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          templateId: templateId ?? undefined,
           content: {
             message: draft.message,
             date: draft.date,
@@ -202,6 +240,59 @@ export default function TemplateEditor({
             {t("tpl.version", { n: version })}
           </span>
         </div>
+
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/60 p-2">
+          <label className="text-xs font-medium text-slate-600" htmlFor="template-switch">
+            {t("tpl.templateLabel")}
+          </label>
+          <select
+            id="template-switch"
+            value={templateId ?? ""}
+            onChange={(e) => goToTemplate(e.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+          >
+            {templates.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name} · v{item.version}
+              </option>
+            ))}
+            {templateId === null && <option value="">{templateName}</option>}
+          </select>
+          {templateId && (
+            <span className="text-[11px] text-slate-500">
+              {t("tpl.usedBy", {
+                n:
+                  templates.find((item) => item.id === templateId)
+                    ?.invitationCount ?? 0,
+              })}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setCreating((v) => !v)}
+            className="ml-auto text-xs font-medium text-indigo-600 hover:underline"
+          >
+            {t("tpl.newTemplate")}
+          </button>
+        </div>
+        {creating && (
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <input
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder={t("tpl.templateNamePlaceholder")}
+              className="w-48 rounded-md border border-slate-300 px-2 py-1 text-sm"
+            />
+            <button
+              type="button"
+              onClick={createTemplate}
+              className="rounded-md bg-indigo-600 px-3 py-1.5 text-sm text-white"
+            >
+              {t("tpl.create")}
+            </button>
+            {switchError && <span className="text-xs text-rose-600">{switchError}</span>}
+          </div>
+        )}
 
         <div className="space-y-4">
           <div>

@@ -88,15 +88,19 @@ export async function PATCH(req: Request, { params }: Ctx) {
 
   // Explicit "use the text from the template": drop this invitation's text
   // overrides so it renders the template live again. Image and names survive.
-  const content =
-    bodyObj.useTemplateText === true
-      ? stripInvitationText(current)
-      : { ...current, ...parsed.data };
+  const wantsTemplateText = bodyObj.useTemplateText === true;
+  const content = wantsTemplateText
+    ? stripInvitationText(current)
+    : { ...current, ...parsed.data };
+  const writesContent =
+    wantsTemplateText || Object.keys(parsed.data as object).length > 0;
 
   const invitation = await prisma.invitation.update({
     where: { id },
     data: {
-      content: content as unknown as runtime.InputJsonValue,
+      ...(writesContent
+        ? { content: content as unknown as runtime.InputJsonValue }
+        : {}),
       ...(templateId ? { templateId } : {}),
       ...(hasSent ? { sent: Boolean(bodyObj.sent) } : {}),
     },

@@ -25,6 +25,7 @@ export default function InvitationDetail({
   baseUrl,
   locale,
   templateSections = [],
+  templateTextDiffers = false,
   onClose,
   onSaved,
 }: {
@@ -35,6 +36,8 @@ export default function InvitationDetail({
   locale: Locale;
   /** Template-level section whitelist (empty = legacy → everything visible). */
   templateSections?: string[];
+  /** True when this invitation's custom text differs from its template. */
+  templateTextDiffers?: boolean;
   onClose: () => void;
   onSaved?: (updated: { id: string; content?: unknown; guests?: InvitationDetailBase["guests"] }) => void;
 }) {
@@ -46,6 +49,7 @@ export default function InvitationDetail({
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [differs, setDiffers] = useState(templateTextDiffers);
 
   useEffect(() => {
     setContent(normalizeInvitationContent(invitation.content));
@@ -55,6 +59,29 @@ export default function InvitationDetail({
   const t = (key: string, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
   const qrUrl = `/api/invitation/${invitation.id}/qr`;
+
+  /** Adopt the linked template's text: clears this invitation's overrides. */
+  async function useTemplateText() {
+    setError("");
+    try {
+      const res = await fetch(`/api/invitations/${invitation.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ useTemplateText: true }),
+      });
+      if (!res.ok) {
+        setError(t("invman.templateError"));
+        return;
+      }
+      const data = await res.json();
+      setContent(normalizeInvitationContent(data.invitation?.content));
+      setDiffers(false);
+      onSaved?.({ id: invitation.id, content: data.invitation?.content });
+      router.refresh();
+    } catch {
+      setError(t("invman.templateError"));
+    }
+  }
 
   /** Build a wa.me deep link prefilling the message with the invitation link. */
   function whatsappShareLink(): string | null {
@@ -180,6 +207,23 @@ export default function InvitationDetail({
                 )}
               </div>
             </div>
+
+            {/* Custom text vs template */}
+            {differs && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+              >
+                <span>{t("invman.textDiffers")}</span>
+                <button
+                  type="button"
+                  onClick={useTemplateText}
+                  className="rounded-md bg-amber-600 px-2 py-1 font-medium text-white hover:bg-amber-700"
+                >
+                  {t("invman.useTemplateText")}
+                </button>
+              </div>
+            )}
 
             {/* Message */}
             <label className="block text-sm font-medium text-slate-700">{t("invman.message")}

@@ -3,6 +3,8 @@ import { prisma } from "@/lib/db";
 import { requireSession, tenantWhere } from "@/lib/auth-guard";
 import InvitationsManager from "@/components/invitations/InvitationsManager";
 import { normalizeTemplateContent } from "@/lib/invitation";
+import { pickTemplate } from "@/lib/invitation-template-pick";
+import { invitationTextDiffers } from "@/lib/invitation-sync";
 import { getLocale } from "@/lib/locale-server";
 import { translate } from "@/lib/i18n";
 
@@ -16,7 +18,7 @@ export default async function InvitacionesPage() {
 
   const locale = await getLocale();
 
-  const [invitations, guests, wedding, template] = await Promise.all([
+  const [invitations, guests, wedding, templates] = await Promise.all([
     prisma.invitation.findMany({
       where: tenantWhere(auth.session),
       select: {
@@ -24,6 +26,7 @@ export default async function InvitacionesPage() {
         title: true,
         content: true,
         sent: true,
+        templateId: true,
         guests: { select: { id: true, fullName: true, phone: true, plusOneAllowed: true, plusOneName: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -43,15 +46,32 @@ export default async function InvitacionesPage() {
       where: { id: auth.session.weddingId },
       select: { venue: true, slug: true },
     }),
-    prisma.invitationTemplate.findFirst({
+    prisma.invitationTemplate.findMany({
       where: tenantWhere(auth.session),
-      orderBy: { version: "desc" },
-      select: { content: true },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true, version: true, content: true },
     }),
   ]);
 
-  // Section visibility is template-level; the per-invitation preview honours it.
-  const templateContent = normalizeTemplateContent(template?.content);
+  const templateById = new Map(templates.map((t) => [t.id, t]));
+
+  // Each row carries its own template: linked one, else the wedding's first.
+  const rows = invitations.map((inv) => {
+    const linked =
+      (inv.templateId ? templateById.get(inv.templateId) : undefined) ??
+      pickTemplate(templates, null);
+    const templateContent = normalizeTemplateContent(linked?.content);
+    return {
+      id: inv.id,
+      title: inv.title,
+      content: inv.content,
+      sent: inv.sent,
+      templateId: linked?.id ?? null,
+      guests: inv.guests,
+      templateSections: templateContent.sections,
+      templateTextDiffers: invitationTextDiffers(inv.content, linked?.content),
+    };
+  });
 
   // Public base URL for building shareable invitation links (server env).
   const baseUrl = (
@@ -69,19 +89,13 @@ export default async function InvitacionesPage() {
         </p>
       </header>
       <InvitationsManager
-        invitations={invitations.map((inv) => ({
-          id: inv.id,
-          title: inv.title,
-          content: inv.content,
-          sent: inv.sent,
-          guests: inv.guests,
-        }))}
+        invitations={rows}
         venue={wedding?.venue ?? ""}
         guests={guests}
         slug={wedding?.slug ?? ""}
         baseUrl={baseUrl}
         locale={locale}
-        templateSections={templateContent.sections}
+        templates={templates.map(({ id, name, version }) => ({ id, name, version }))}
       />
     </main>
   );

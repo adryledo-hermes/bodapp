@@ -23,6 +23,12 @@ export interface ManagerInvitation {
   content?: unknown;
   /** Manual "sent" tracking set from the panel. */
   sent: boolean;
+  /** Template this invitation renders (resolved server-side). */
+  templateId?: string | null;
+  /** Section whitelist of that template (drives the detail preview). */
+  templateSections?: string[];
+  /** Custom text differs from the linked template → show the notice. */
+  templateTextDiffers?: boolean;
   guests: Array<{ id: string; fullName: string; phone: string | null; plusOneAllowed: boolean; plusOneName: string | null }>;
 }
 
@@ -39,7 +45,7 @@ export default function InvitationsManager({
   slug,
   baseUrl,
   locale,
-  templateSections = [],
+  templates,
 }: {
   invitations: ManagerInvitation[];
   guests: InviteeOption[];
@@ -47,8 +53,8 @@ export default function InvitationsManager({
   slug: string;
   baseUrl: string;
   locale: Locale;
-  /** Template-level section whitelist (empty = legacy → everything visible). */
-  templateSections?: string[];
+  /** Named templates the couple can assign per invitation. */
+  templates: Array<{ id: string; name: string; version: number }>;
 }) {
   const router = useRouter();
   const [invitations, setInvitations] = useState(initial);
@@ -58,6 +64,48 @@ export default function InvitationsManager({
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [templateOf, setTemplateOf] = useState<Record<string, string | null>>(
+    () => Object.fromEntries(initial.map((inv) => [inv.id, inv.templateId ?? null]))
+  );
+  const [differsOf, setDiffersOf] = useState<Record<string, boolean>>(
+    () =>
+      Object.fromEntries(
+        initial.map((inv) => [inv.id, Boolean(inv.templateTextDiffers)])
+      )
+  );
+  const [newTemplateId, setNewTemplateId] = useState(templates[0]?.id ?? "");
+  const [templateNotice, setTemplateNotice] = useState("");
+
+  async function changeTemplate(invitationId: string, templateId: string) {
+    setTemplateNotice("");
+    const res = await fetch(`/api/invitations/${invitationId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ templateId }),
+    });
+    if (!res.ok) {
+      setTemplateNotice(t("invman.templateError"));
+      return;
+    }
+    setTemplateOf((prev) => ({ ...prev, [invitationId]: templateId }));
+    // Text is untouched; refresh recomputes whether it still matches.
+    router.refresh();
+  }
+
+  async function useTemplateText(invitationId: string) {
+    setTemplateNotice("");
+    const res = await fetch(`/api/invitations/${invitationId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ useTemplateText: true }),
+    });
+    if (!res.ok) {
+      setTemplateNotice(t("invman.templateError"));
+      return;
+    }
+    setDiffersOf((prev) => ({ ...prev, [invitationId]: false }));
+    router.refresh();
+  }
 
   // Group invitations by sent status: unsent first (actionable), then sent.
   const sortedInvitations = invitations.slice().sort((a, b) =>
@@ -116,6 +164,7 @@ export default function InvitationsManager({
         body: JSON.stringify({
           title: title.trim(),
           guestIds: [...selected],
+          templateId: newTemplateId || undefined,
         }),
       });
       const data = await res.json();
@@ -202,6 +251,22 @@ export default function InvitationsManager({
             placeholder={t("invman.titlePlaceholder")}
             autoFocus
           />
+
+          <label className="block text-sm font-medium text-slate-700">
+            {t("invman.templateLabel")}
+            <select
+              value={newTemplateId}
+              onChange={(e) => setNewTemplateId(e.target.value)}
+              className={`mt-1 ${inputClassName}`}
+              required
+            >
+              {templates.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} · v{item.version}
+                </option>
+              ))}
+            </select>
+          </label>
 
           <div>
             <p className="mb-2 text-sm font-medium text-slate-700">
@@ -309,6 +374,38 @@ export default function InvitationsManager({
                   ))}
                 </ul>
               )}
+              <label className="mt-3 flex items-center justify-between gap-2 text-xs text-slate-500">
+                <span>{t("invman.templateLabel")}</span>
+                <select
+                  value={templateOf[inv.id] ?? ""}
+                  onChange={(e) => changeTemplate(inv.id, e.target.value)}
+                  className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
+                >
+                  {templateOf[inv.id] === null && (
+                    <option value="">{t("invman.templateUnset")}</option>
+                  )}
+                  {templates.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name} · v{item.version}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {differsOf[inv.id] && (
+                <div
+                  role="status"
+                  className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                >
+                  <span>{t("invman.textDiffers")}</span>
+                  <button
+                    type="button"
+                    onClick={() => useTemplateText(inv.id)}
+                    className="rounded-md bg-amber-600 px-2 py-1 font-medium text-white hover:bg-amber-700"
+                  >
+                    {t("invman.useTemplateText")}
+                  </button>
+                </div>
+              )}
               {(() => {
                 const wa = whatsappShareLink(inv);
                 const fallback = slug
@@ -361,7 +458,8 @@ export default function InvitationsManager({
           slug={slug}
           baseUrl={baseUrl}
           locale={locale}
-          templateSections={templateSections}
+          templateSections={detail.templateSections ?? []}
+          templateTextDiffers={detail.templateTextDiffers ?? false}
           onClose={() => setDetail(null)}
           onSaved={(updated) => {
             setInvitations((prev) =>
