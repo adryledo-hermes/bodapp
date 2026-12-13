@@ -2,18 +2,27 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireSession, tenantWhere } from "@/lib/auth-guard";
 import GuestBoard from "@/components/guests/GuestBoard";
-import type { GuestCardData } from "@/lib/guest-view";
+import type { AccommodationFilter, GuestCardData } from "@/lib/guest-view";
 import { getLocale } from "@/lib/locale-server";
 import { plural, translate } from "@/lib/i18n";
-import { countAccommodationNeeds } from "@/lib/rsvp";
 
 export const dynamic = "force-dynamic";
 
-export default async function GuestsPage() {
+/** Whitelist of accommodation filters accepted from the URL. */
+function parseAccommodation(value: string | undefined): AccommodationFilter {
+  return value === "yes" || value === "no" || value === "unknown" ? value : "";
+}
+
+export default async function GuestsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ accommodation?: string }>;
+}) {
   const auth = await requireSession();
   if (auth.error) redirect("/login");
 
   const locale = await getLocale();
+  const { accommodation } = await searchParams;
 
   const guests = await prisma.guest.findMany({
     where: tenantWhere(auth.session),
@@ -35,14 +44,11 @@ export default async function GuestsPage() {
     plusOneAllowed: g.plusOneAllowed,
     plusOneName: g.plusOneName,
     rsvpStatus: g.rsvpStatus,
+    needsAccommodation: g.needsAccommodation,
     notes: g.notes,
     photoUrl: g.photoUrl ?? null,
     table: g.table ? { id: g.table.id, label: g.table.name } : null,
   }));
-
-  const accommodation = countAccommodationNeeds(guests);
-  const answeredAccommodation =
-    accommodation.yes + accommodation.no + accommodation.unknown;
 
   return (
     <main className="mx-auto max-w-6xl p-4 sm:p-6">
@@ -56,18 +62,12 @@ export default async function GuestsPage() {
             plural: plural(locale, "guest.count", cards.length),
           })}
         </p>
-        {answeredAccommodation > 0 && (
-          <p className="mt-1 text-sm text-slate-500">
-            {translate(locale, "p.guests.accommodation", {
-              yes: accommodation.yes,
-              no: accommodation.no,
-              unknown: accommodation.unknown,
-              withPlusOne: accommodation.yesWithPlusOne,
-            })}
-          </p>
-        )}
       </header>
-      <GuestBoard guests={cards} locale={locale} />
+      <GuestBoard
+        guests={cards}
+        locale={locale}
+        initialAccommodation={parseAccommodation(accommodation)}
+      />
     </main>
   );
 }

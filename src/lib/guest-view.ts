@@ -28,6 +28,8 @@ export interface GuestCardData {
   rsvpStatus: string;
   notes: string | null;
   photoUrl: string | null;
+  /** Tri-state answer to "do you need accommodation?" (null = not answered). */
+  needsAccommodation?: boolean | null;
   table?: GuestTable | null;
 }
 
@@ -42,7 +44,12 @@ export interface GuestFilters {
   rsvpStatus?: RsvpStatus | "";
   allergy?: string;
   tableId?: string;
+  /** Tri-state accommodation answer, or "" for everyone. */
+  accommodation?: AccommodationFilter;
 }
+
+/** "yes" needs a bed, "no" does not, "unknown" has not answered yet. */
+export type AccommodationFilter = "" | "yes" | "no" | "unknown";
 
 /** Lowercase + strip diacritics so "maria" matches "María". */
 function normalize(s: string): string {
@@ -76,20 +83,38 @@ function matchesTable(g: GuestCardData, tableId: string): boolean {
   return g.table?.id === tableId;
 }
 
+function matchesAccommodation(
+  g: GuestCardData,
+  filter: AccommodationFilter
+): boolean {
+  if (!filter) return true;
+  const answer = g.needsAccommodation ?? null;
+  if (filter === "unknown") return answer === null;
+  return answer === (filter === "yes");
+}
+
 /**
- * Filter guests by search (name/alias), exact RSVP status, allergy term, and
- * table id. Empty filter values act as "match all". Kept pure + typed.
+ * Filter guests by search (name/alias), exact RSVP status, allergy term,
+ * table id and accommodation answer. Empty filter values act as "match all".
+ * Kept pure + typed.
  */
 export function filterGuests(
   guests: GuestCardData[],
   filters: GuestFilters
 ): GuestCardData[] {
-  const { search = "", rsvpStatus = "", allergy = "", tableId = "" } = filters;
+  const {
+    search = "",
+    rsvpStatus = "",
+    allergy = "",
+    tableId = "",
+    accommodation = "",
+  } = filters;
   return guests.filter(
     (g) =>
       matchesSearch(g, search) &&
       matchesRsvp(g, rsvpStatus) &&
       matchesAllergy(g, allergy) &&
-      matchesTable(g, tableId)
+      matchesTable(g, tableId) &&
+      matchesAccommodation(g, accommodation)
   );
 }
