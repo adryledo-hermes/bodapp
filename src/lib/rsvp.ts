@@ -28,6 +28,8 @@ export interface NormalizedRsvp {
   plusOneName: string | null;
   allergies: string[];
   musicPrefs: string[];
+  /** true = needs a room, false = does not, null = not answered. */
+  needsAccommodation: boolean | null;
 }
 
 /** The full RSVP POST body — an array of per-guest updates. */
@@ -75,6 +77,12 @@ export function normalizeRsvpEntry(raw: unknown): NormalizedRsvp {
     plusOneName: typeof r.plusOneName === "string" ? r.plusOneName : null,
     allergies: toStringList(r.allergies),
     musicPrefs: toStringList(r.musicPrefs),
+    needsAccommodation:
+      r.needsAccommodation === true
+        ? true
+        : r.needsAccommodation === false
+          ? false
+          : null,
   };
 }
 
@@ -109,4 +117,51 @@ export function allowedRsvpTransitions(
   next: string
 ): boolean {
   return isRsvpStatus(next);
+}
+
+/** Guest row subset needed to count accommodation demand. */
+export interface AccommodationRow {
+  rsvpStatus: string;
+  needsAccommodation: boolean | null;
+  plusOneName?: string | null;
+}
+
+export interface AccommodationTally {
+  /** Confirmed guests who said yes. */
+  yes: number;
+  /** … of those, how many bring a plus one (so `yes + yesWithPlusOne` people). */
+  yesWithPlusOne: number;
+  /** Confirmed guests who said no. */
+  no: number;
+  /** Confirmed guests who have not answered yet. */
+  unknown: number;
+}
+
+/**
+ * Accommodation demand among CONFIRMED guests only: pending and declined
+ * guests do not need beds. A "yes" guest's plus one is counted separately so
+ * the couple can read both party leaders (`yes`) and total people
+ * (`yes + yesWithPlusOne`).
+ */
+export function countAccommodationNeeds(
+  rows: AccommodationRow[]
+): AccommodationTally {
+  const tally: AccommodationTally = {
+    yes: 0,
+    yesWithPlusOne: 0,
+    no: 0,
+    unknown: 0,
+  };
+  for (const row of rows) {
+    if (row.rsvpStatus !== "confirmed") continue;
+    if (row.needsAccommodation === true) {
+      tally.yes += 1;
+      if (row.plusOneName?.trim()) tally.yesWithPlusOne += 1;
+    } else if (row.needsAccommodation === false) {
+      tally.no += 1;
+    } else {
+      tally.unknown += 1;
+    }
+  }
+  return tally;
 }
