@@ -119,3 +119,45 @@ export const HEX_COLOR_RE = /^(#[0-9a-fA-F]{3}|#[0-9a-fA-F]{4}|#[0-9a-fA-F]{6}|#
 export function isValidHexColor(value: string): boolean {
   return HEX_COLOR_RE.test(value);
 }
+
+/** Sections of the invitation the couple can show or hide. */
+export const SECTION_KEYS = [
+  "message",
+  "countdown",
+  "details",
+  "schedule",
+  "directions",
+  "accommodation",
+  "bank",
+  "rsvp",
+] as const;
+
+export type SectionKey = (typeof SECTION_KEYS)[number];
+
+/**
+ * Whitelist of sections shown before the couple has ever saved. Accommodation
+ * starts hidden: it is enabled once the hotel is arranged.
+ */
+export const DEFAULT_VISIBLE_SECTIONS: SectionKey[] = SECTION_KEYS.filter(
+  (k) => k !== "accommodation"
+);
+
+/**
+ * True when `key` should render on the public invitation.
+ *
+ * - `sections` is the stored whitelist (template content).
+ * - An EMPTY list — or a list with no known SECTION_KEYS member at all, which
+ *   is what legacy/never-configured templates carry — means "show
+ *   everything", so already-published invitations keep today's behaviour.
+ * - Unknown stored values are ignored; they never match a key.
+ */
+export function isSectionVisible(
+  sections: string[],
+  key: SectionKey
+): boolean {
+  const known = sections.filter((s): s is SectionKey =>
+    (SECTION_KEYS as readonly string[]).includes(s)
+  );
+  if (known.length === 0) return true;
+  return known.includes(key);
+}

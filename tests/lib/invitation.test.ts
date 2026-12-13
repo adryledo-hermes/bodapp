@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_TEMPLATE,
   DEFAULT_TEMPLATE_VERSION,
+  DEFAULT_VISIBLE_SECTIONS,
+  SECTION_KEYS,
   incrementVersion,
+  isSectionVisible,
   isValidHexColor,
   normalizeTemplateContent,
 } from "../../src/lib/invitation";
@@ -107,5 +110,38 @@ describe("isValidHexColor", () => {
     expect(
       isValidHexColor("#fff; background-image: url(http://evil.test/x.png)")
     ).toBe(false);
+  });
+});
+
+describe("isSectionVisible", () => {
+  it("shows every section for a legacy template (empty list)", () => {
+    for (const key of SECTION_KEYS) {
+      expect(isSectionVisible([], key)).toBe(true);
+    }
+  });
+
+  it("treats a list of only unknown keys as legacy (never configured)", () => {
+    for (const key of SECTION_KEYS) {
+      expect(isSectionVisible(["Ceremonia", "Banquete"], key)).toBe(true);
+    }
+  });
+
+  it("honours an explicit whitelist", () => {
+    const sections = ["message", "rsvp"];
+    expect(isSectionVisible(sections, "message")).toBe(true);
+    expect(isSectionVisible(sections, "rsvp")).toBe(true);
+    expect(isSectionVisible(sections, "accommodation")).toBe(false);
+    expect(isSectionVisible(sections, "bank")).toBe(false);
+  });
+
+  it("ignores unknown stored keys alongside known ones", () => {
+    expect(isSectionVisible(["message", "not-a-section"], "message")).toBe(true);
+    expect(isSectionVisible(["message", "not-a-section"], "bank")).toBe(false);
+  });
+
+  it("defaults to everything except accommodation for new templates", () => {
+    expect(DEFAULT_VISIBLE_SECTIONS).toHaveLength(SECTION_KEYS.length - 1);
+    expect(isSectionVisible(DEFAULT_VISIBLE_SECTIONS, "accommodation")).toBe(false);
+    expect(isSectionVisible(DEFAULT_VISIBLE_SECTIONS, "message")).toBe(true);
   });
 });
