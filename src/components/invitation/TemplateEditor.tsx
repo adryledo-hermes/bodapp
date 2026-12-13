@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   DEFAULT_TEMPLATE,
   DEFAULT_VISIBLE_SECTIONS,
@@ -11,6 +11,7 @@ import {
 } from "@/lib/invitation";
 import { translate, type Locale } from "@/lib/i18n";
 import ColorField from "@/components/invitation/ColorField";
+import SectionToggle from "@/components/invitation/SectionToggle";
 
 interface TemplateEditorProps {
   initialContent: TemplateContent;
@@ -99,6 +100,21 @@ export default function TemplateEditor({
         ? d.sections.filter((s) => s !== key)
         : [...d.sections, key],
     }));
+
+  // Countdown shown under the names in the public invitation, mirrored here so
+  // its switch has something to act on.
+  const countdown = useMemo(() => {
+    if (!draft.date) return null;
+    const target = new Date(`${draft.date}T${draft.time || "00:00"}:00`);
+    const diff = target.getTime() - Date.now();
+    if (!Number.isFinite(diff) || diff <= 0) return null;
+    const minutes = Math.floor(diff / 60000);
+    return {
+      days: Math.floor(minutes / 1440),
+      hours: Math.floor((minutes % 1440) / 60),
+      minutes: minutes % 60,
+    };
+  }, [draft.date, draft.time]);
 
   async function uploadImage(file: File) {
     const form = new FormData();
@@ -189,9 +205,16 @@ export default function TemplateEditor({
 
         <div className="space-y-4">
           <div>
-            <label className={labelCls} htmlFor="message">
-              {t("tpl.messageLabel")}
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-3">
+              <label className="text-sm font-medium text-slate-700" htmlFor="message">
+                {t("tpl.messageLabel")}
+              </label>
+              <SectionToggle
+                label={t("tpl.section.message")}
+                enabled={draft.sections.includes("message")}
+                onChange={() => toggleSection("message")}
+              />
+            </div>
             <textarea
               id="message"
               className={inputCls}
@@ -201,54 +224,83 @@ export default function TemplateEditor({
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className={labelCls} htmlFor="date">
-                {t("tpl.dateLabel")}
-              </label>
-              <input
-                id="date"
-                type="date"
-                className={inputCls}
-                value={draft.date}
-                onChange={(e) => set("date", e.target.value)}
-              />
-            </div>
-            <div>
-              <label className={labelCls} htmlFor="time">
-                {t("tpl.timeLabel")}
-              </label>
-              <input
-                id="time"
-                type="time"
-                className={inputCls}
-                value={draft.time}
-                onChange={(e) => set("time", e.target.value)}
-              />
-            </div>
-          </div>
-
           <div>
-            <label className={labelCls} htmlFor="dressCode">
-              {t("tpl.dressCodeLabel")}
-            </label>
-            <input
-              id="dressCode"
-              className={inputCls}
-              value={draft.dressCode}
-              onChange={(e) => set("dressCode", e.target.value)}
-              placeholder="Etiqueta informal"
-            />
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <span className="text-sm font-medium text-slate-700">
+                {t("tpl.section.details")}
+              </span>
+              <SectionToggle
+                label={t("tpl.section.details")}
+                enabled={draft.sections.includes("details")}
+                onChange={() => toggleSection("details")}
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label className={labelCls} htmlFor="date">
+                  {t("tpl.dateLabel")}
+                </label>
+                <input
+                  id="date"
+                  type="date"
+                  className={inputCls}
+                  value={draft.date}
+                  onChange={(e) => set("date", e.target.value)}
+                />
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="time">
+                  {t("tpl.timeLabel")}
+                </label>
+                <input
+                  id="time"
+                  type="time"
+                  className={inputCls}
+                  value={draft.time}
+                  onChange={(e) => set("time", e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="mt-3">
+              <label className={labelCls} htmlFor="dressCode">
+                {t("tpl.dressCodeLabel")}
+              </label>
+              <input
+                id="dressCode"
+                className={inputCls}
+                value={draft.dressCode}
+                onChange={(e) => set("dressCode", e.target.value)}
+                placeholder="Etiqueta informal"
+              />
+            </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
-            <label className="block text-sm font-medium text-slate-700 sm:col-span-1">
-              {t("tpl.scheduleLabel")}
-              <textarea className={`mt-1 ${inputCls}`} rows={3} value={draft.schedule} onChange={(e) => set("schedule", e.target.value)} placeholder="16:00 · Ceremonia\n18:00 · Cóctel\n20:00 · Cena" />
-            </label>
-            <label className="block text-sm font-medium text-slate-700 sm:col-span-1">
-              {t("tpl.directionsLabel")}
-              <textarea className={`mt-1 ${inputCls}`} rows={3} value={draft.directions} onChange={(e) => set("directions", e.target.value)} placeholder="Carretera M-... / mapa" />
+            <div className="sm:col-span-1">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="schedule">
+                  {t("tpl.scheduleLabel")}
+                </label>
+                <SectionToggle
+                  label={t("tpl.section.schedule")}
+                  enabled={draft.sections.includes("schedule")}
+                  onChange={() => toggleSection("schedule")}
+                />
+              </div>
+              <textarea id="schedule" className={inputCls} rows={3} value={draft.schedule} onChange={(e) => set("schedule", e.target.value)} placeholder={"16:00 · Ceremonia\n18:00 · Cóctel\n20:00 · Cena"} />
+            </div>
+            <div className="sm:col-span-1">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="directions">
+                  {t("tpl.directionsLabel")}
+                </label>
+                <SectionToggle
+                  label={t("tpl.section.directions")}
+                  enabled={draft.sections.includes("directions")}
+                  onChange={() => toggleSection("directions")}
+                />
+              </div>
+              <textarea id="directions" className={inputCls} rows={3} value={draft.directions} onChange={(e) => set("directions", e.target.value)} placeholder="Carretera M-... / mapa" />
               <input
                 className={`mt-2 ${inputCls}`}
                 value={draft.mapUrl}
@@ -257,59 +309,20 @@ export default function TemplateEditor({
                 aria-label={t("tpl.mapUrlLabel")}
               />
               <span className="mt-1 block text-xs text-slate-500">{t("tpl.mapUrlHelp")}</span>
-            </label>
-            <label className="block text-sm font-medium text-slate-700 sm:col-span-1">
-              {t("tpl.accommodationLabel")}
-              <textarea className={`mt-1 ${inputCls}`} rows={3} value={draft.accommodation} onChange={(e) => set("accommodation", e.target.value)} placeholder="Hoteles cercanos y código" />
-            </label>
-          </div>
-
-          <div>
-            <span className="mb-1 block text-sm font-medium text-slate-700">
-              {t("tpl.sectionsLabel")}
-            </span>
-            <p className="mb-2 text-xs text-slate-500">{t("tpl.sectionsHelp")}</p>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {SECTION_KEYS.map((key) => {
-                const enabled = draft.sections.includes(key);
-                return (
-                  <div
-                    key={key}
-                    className={`flex items-start justify-between gap-3 rounded-xl border p-3 transition-colors ${
-                      enabled ? "border-indigo-200 bg-indigo-50/50" : "border-slate-200 bg-white"
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-800">
-                        {t(`tpl.section.${key}`)}
-                      </p>
-                      <p className="mt-0.5 text-xs leading-4 text-slate-500">
-                        {t(`tpl.section.${key}Desc`)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={enabled}
-                      aria-label={t(`tpl.section.${key}`)}
-                      onClick={() => toggleSection(key)}
-                      className={`relative mt-0.5 inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:ring-offset-2 ${
-                        enabled ? "bg-indigo-600" : "bg-slate-300"
-                      }`}
-                    >
-                      <span
-                        className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform duration-200 ${
-                          enabled ? "translate-x-[22px]" : "translate-x-0.5"
-                        }`}
-                      />
-                    </button>
-                  </div>
-                );
-              })}
             </div>
-            {draft.sections.length === 0 && (
-              <p className="mt-1 text-xs text-rose-600">{t("tpl.sectionsEmpty")}</p>
-            )}
+            <div className="sm:col-span-1">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="text-sm font-medium text-slate-700" htmlFor="accommodation">
+                  {t("tpl.accommodationLabel")}
+                </label>
+                <SectionToggle
+                  label={t("tpl.section.accommodation")}
+                  enabled={draft.sections.includes("accommodation")}
+                  onChange={() => toggleSection("accommodation")}
+                />
+              </div>
+              <textarea id="accommodation" className={inputCls} rows={3} value={draft.accommodation} onChange={(e) => set("accommodation", e.target.value)} placeholder="Hoteles cercanos y código" />
+            </div>
           </div>
 
           <div>
@@ -354,7 +367,7 @@ export default function TemplateEditor({
             <span className="mb-1 block text-sm font-medium text-slate-700">
               {t("tpl.colorsLabel")}
             </span>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
               <ColorField
                 label={t("tpl.primaryLabel")}
                 value={draft.primary}
@@ -373,9 +386,16 @@ export default function TemplateEditor({
           </div>
 
           <div>
-            <label className={labelCls} htmlFor="bankAccount">
-              {t("tpl.bankLabel")}
-            </label>
+            <div className="mb-1 flex items-center justify-between gap-3">
+              <label className="text-sm font-medium text-slate-700" htmlFor="bankAccount">
+                {t("tpl.bankLabel")}
+              </label>
+              <SectionToggle
+                label={t("tpl.section.bank")}
+                enabled={draft.sections.includes("bank")}
+                onChange={() => toggleSection("bank")}
+              />
+            </div>
             <input
               id="bankAccount"
               className={inputCls}
@@ -414,7 +434,22 @@ export default function TemplateEditor({
 
       {/* ---- Live preview — mirrors the real guest invitation ---- */}
       <section className="rounded-xl border border-slate-200 bg-white p-5">
-        <h2 className="mb-4 text-lg font-semibold text-slate-900">{t("tpl.preview")}</h2>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-slate-900">{t("tpl.preview")}</h2>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-500">
+              {t("tpl.section.countdown")}
+            </span>
+            <SectionToggle
+              label={t("tpl.section.countdown")}
+              enabled={draft.sections.includes("countdown")}
+              onChange={() => toggleSection("countdown")}
+            />
+          </div>
+        </div>
+        {draft.sections.length === 0 && (
+          <p className="mb-3 text-xs text-rose-600">{t("tpl.sectionsEmpty")}</p>
+        )}
         <div className="mx-auto max-w-md overflow-hidden rounded-[2rem] border border-[#D8D1C7] bg-[#FCFAF6] shadow-[0_18px_60px_rgba(93,79,63,0.12)]">
           {draft.imageUrl && (
             // eslint-disable-next-line @next/next/no-img-element
@@ -431,6 +466,24 @@ export default function TemplateEditor({
               <p className="inv-serif mx-auto mt-4 max-w-sm text-base italic leading-relaxed text-[#5D554D]">
                 {draft.message}
               </p>
+            )}
+            {isSectionVisible(draft.sections, "countdown") && countdown && (
+              <div className="mt-5 flex items-start justify-center gap-5 text-[#5D554D]">
+                {[
+                  { value: countdown.days, label: t("inv.days") },
+                  { value: countdown.hours, label: t("inv.hours") },
+                  { value: countdown.minutes, label: t("inv.minutes") },
+                ].map((unit) => (
+                  <div key={unit.label}>
+                    <strong className="inv-serif block text-3xl font-normal">
+                      {unit.value}
+                    </strong>
+                    <span className="text-[10px] uppercase tracking-wider">
+                      {unit.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
 
@@ -478,13 +531,21 @@ export default function TemplateEditor({
           )}
 
           {/* RSVP form — exactly what the guest answers, including the
-              accommodation question. Non-interactive preview. */}
-          {isSectionVisible(draft.sections, "rsvp") && (
-            <div className="mx-6 border-t border-[#D8D1C7] py-5" aria-hidden="true">
-              <p className="text-center text-[10px] uppercase tracking-[0.28em] text-[#8B8176]">
+              accommodation question. Non-interactive preview; its switch lives
+              here because RSVP has no input fields of its own. */}
+          <div className="mx-6 border-t border-[#D8D1C7] py-5">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-[10px] uppercase tracking-[0.28em] text-[#8B8176]">
                 {t("tpl.previewRsvp")}
               </p>
-              <div className="mt-3 rounded-xl bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.06)]">
+              <SectionToggle
+                label={t("tpl.section.rsvp")}
+                enabled={draft.sections.includes("rsvp")}
+                onChange={() => toggleSection("rsvp")}
+              />
+            </div>
+            {isSectionVisible(draft.sections, "rsvp") && (
+              <div className="mt-3 rounded-xl bg-white p-3 shadow-[0_1px_3px_rgba(0,0,0,0.06)]" aria-hidden="true">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-[#403B36]">{t("tpl.previewGuest")}</p>
                   <div className="flex gap-1">
@@ -516,8 +577,8 @@ export default function TemplateEditor({
                   </div>
                 </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </section>
     </div>
