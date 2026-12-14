@@ -18,9 +18,16 @@ type GuestEditFormProps = {
   guest: GuestCardData;
   locale: Locale;
   onClose: () => void;
+  /** The couple's own genre list (Wedding.musicGenres). */
+  genres?: readonly string[];
 };
 
-export default function GuestEditForm({ guest, locale, onClose }: GuestEditFormProps) {
+export default function GuestEditForm({
+  guest,
+  locale,
+  onClose,
+  genres = MUSIC_GENRES,
+}: GuestEditFormProps) {
   const router = useRouter();
   const [fullName, setFullName] = useState(guest.fullName);
   const [alias, setAlias] = useState(guest.alias ?? "");
@@ -315,7 +322,7 @@ export default function GuestEditForm({ guest, locale, onClose }: GuestEditFormP
           {t("guest.genres")}
         </span>
         <div className="mb-2 grid grid-cols-2 gap-1.5 rounded-lg border border-slate-200 p-2 sm:grid-cols-3">
-          {MUSIC_GENRES.map((g) => {
+          {genres.map((g) => {
             const checked = selectedGenres.includes(g);
             return (
               <label

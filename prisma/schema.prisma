@@ -54,6 +54,9 @@ model Wedding {
   coupleNameA String
   coupleNameB String
   bankAccount String? // couple's IBAN, shown on invitations
+  // The couple's own music genre list (Guests panel + invitation RSVP form).
+  // Empty = never configured → the app's default list applies.
+  musicGenres String[] @default([])
   email       String? // couple contact email
   venue       String? // wedding venue
   date        DateTime?

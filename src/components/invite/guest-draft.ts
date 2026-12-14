@@ -15,10 +15,11 @@ export interface GuestDraft {
   allergyOther: string;
   selectedGenres: string[];
   genreOther: string;
+  favoriteSong: string;
   needsAccommodation: boolean | null;
 }
 
-export function initDraft(g: PublicGuest): GuestDraft {
+export function initDraft(g: PublicGuest, genres: readonly string[] = MUSIC_GENRES): GuestDraft {
   return {
     rsvpStatus: g.rsvpStatus !== "pending" ? g.rsvpStatus : "pending",
     plusOneName: g.plusOneName ?? "",
@@ -28,11 +29,10 @@ export function initDraft(g: PublicGuest): GuestDraft {
     ),
     allergyOther:
       g.allergies.find((a) => !(ALLERGY_OPTIONS as readonly string[]).includes(a)) ?? "",
-    selectedGenres: (MUSIC_GENRES as readonly string[]).filter((m) =>
-      g.musicPrefs.includes(m)
-    ),
+    selectedGenres: genres.filter((m) => g.musicPrefs.includes(m)),
     genreOther:
-      g.musicPrefs.find((m) => !(MUSIC_GENRES as readonly string[]).includes(m)) ?? "",
+      g.musicPrefs.find((m) => !genres.includes(m)) ?? "",
+    favoriteSong: g.favoriteSong ?? "",
     needsAccommodation: g.needsAccommodation ?? null,
   };
 }

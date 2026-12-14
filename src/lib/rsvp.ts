@@ -28,6 +28,8 @@ export interface NormalizedRsvp {
   plusOneName: string | null;
   allergies: string[];
   musicPrefs: string[];
+  /** Song the guest asked for; null when they left it blank. */
+  favoriteSong: string | null;
   /** true = needs a room, false = does not, null = not answered. */
   needsAccommodation: boolean | null;
 }
@@ -77,6 +79,10 @@ export function normalizeRsvpEntry(raw: unknown): NormalizedRsvp {
     plusOneName: typeof r.plusOneName === "string" ? r.plusOneName : null,
     allergies: toStringList(r.allergies),
     musicPrefs: toStringList(r.musicPrefs),
+    favoriteSong:
+      typeof r.favoriteSong === "string" && r.favoriteSong.trim()
+        ? r.favoriteSong.trim().slice(0, 200)
+        : null,
     needsAccommodation:
       r.needsAccommodation === true
         ? true

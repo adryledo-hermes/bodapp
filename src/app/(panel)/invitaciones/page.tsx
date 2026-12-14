@@ -59,7 +59,7 @@ export default async function InvitacionesPage() {
     }),
     prisma.wedding.findUnique({
       where: { id: auth.session.weddingId },
-      select: { venue: true, slug: true, bankAccount: true },
+      select: { venue: true, slug: true, bankAccount: true, musicGenres: true },
     }),
     prisma.invitationTemplate.findMany({
       where: tenantWhere(auth.session),
@@ -108,6 +108,7 @@ export default async function InvitacionesPage() {
         invitations={rows}
         venue={wedding?.venue ?? ""}
         bankAccount={wedding?.bankAccount ?? ""}
+        musicGenres={wedding?.musicGenres ?? []}
         guests={guests}
         slug={wedding?.slug ?? ""}
         baseUrl={baseUrl}

@@ -15,7 +15,7 @@ import {
   isSectionVisible,
   type SectionKey,
 } from "@/lib/invitation";
-import { ALLERGY_OPTIONS, MUSIC_GENRES, mergeCustomTags } from "@/lib/guests";
+import { ALLERGY_OPTIONS } from "@/lib/guests";
 import type { InvitationView } from "@/lib/invitation-public";
 import { translate, type Locale } from "@/lib/i18n";
 import GuestCard from "./GuestCard";
@@ -49,6 +49,8 @@ export default function InvitationSheet({
   onSubmit,
 }: InvitationSheetProps) {
   const { content, wedding, invitees, bankAccount } = view;
+  // The couple's own genres; guests only ever pick from these.
+  const genres = view.musicGenres ?? [];
 
   const t = useCallback(
     (key: string, vars?: Record<string, string | number>) =>
@@ -65,7 +67,7 @@ export default function InvitationSheet({
 
   const [drafts, setDrafts] = useState<Record<string, GuestDraft>>(() => {
     const map: Record<string, GuestDraft> = {};
-    for (const g of invitees) map[g.id] = initDraft(g);
+    for (const g of invitees) map[g.id] = initDraft(g, genres);
     return map;
   });
 
@@ -138,7 +140,10 @@ export default function InvitationSheet({
     setMessage(null);
     try {
       const updated = await onSubmit(drafts);
-      if (updated) setDrafts(Object.fromEntries(updated.invitees.map((g) => [g.id, initDraft(g)])));
+      if (updated)
+        setDrafts(
+          Object.fromEntries(updated.invitees.map((g) => [g.id, initDraft(g, genres)]))
+        );
       setMessage({ kind: "success", text: t("inv.okSaved") });
     } catch (err) {
       setMessage({
@@ -341,7 +346,7 @@ export default function InvitationSheet({
                     <GuestCard
                       key={g.id}
                       g={g}
-                      draft={drafts[g.id] ?? initDraft(g)}
+                      draft={drafts[g.id] ?? initDraft(g, genres)}
                       primary={primary}
                       isExpanded={expandedGuests.has(g.id)}
                       onToggle={toggleExpand}
@@ -349,6 +354,7 @@ export default function InvitationSheet({
                       onUpdate={updateGuest}
                       t={t}
                       showAccommodation={isSectionVisible(content.sections, "accommodationQuestion")}
+                      genres={genres}
                     />
                   ))}
                 </div>
@@ -365,7 +371,7 @@ export default function InvitationSheet({
                     <GuestCard
                       key={g.id}
                       g={g}
-                      draft={drafts[g.id] ?? initDraft(g)}
+                      draft={drafts[g.id] ?? initDraft(g, genres)}
                       primary={primary}
                       isExpanded={expandedGuests.has(g.id)}
                       onToggle={toggleExpand}
@@ -373,6 +379,7 @@ export default function InvitationSheet({
                       onUpdate={updateGuest}
                       t={t}
                       showAccommodation={isSectionVisible(content.sections, "accommodationQuestion")}
+                      genres={genres}
                     />
                   ))}
                 </div>

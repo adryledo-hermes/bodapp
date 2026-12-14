@@ -22,6 +22,7 @@ const GUEST_SELECT = {
   phone: true,
   allergies: true,
   musicPrefs: true,
+  favoriteSong: true,
   paperInvitation: true,
   plusOneAllowed: true,
   plusOneName: true,
@@ -47,7 +48,13 @@ export async function loadPublicInvitationView(
   const [wedding, templates, guests] = await Promise.all([
     prisma.wedding.findUnique({
       where: { id: invitation.weddingId },
-      select: { coupleNameA: true, coupleNameB: true, bankAccount: true, venue: true },
+      select: {
+        coupleNameA: true,
+        coupleNameB: true,
+        bankAccount: true,
+        venue: true,
+        musicGenres: true,
+      },
     }),
     prisma.invitationTemplate.findMany({
       where: { weddingId: invitation.weddingId },

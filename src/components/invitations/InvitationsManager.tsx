@@ -47,6 +47,7 @@ export default function InvitationsManager({
   guests,
   venue,
   bankAccount,
+  musicGenres,
   slug,
   baseUrl,
   locale,
@@ -57,6 +58,8 @@ export default function InvitationsManager({
   venue: string;
   /** Couple's IBAN, rendered in the preview when the bank section is on. */
   bankAccount: string;
+  /** The couple's genre list, so the preview offers the same chips. */
+  musicGenres: string[];
   slug: string;
   baseUrl: string;
   locale: Locale;
@@ -480,6 +483,7 @@ export default function InvitationsManager({
           templateSections={detail.templateSections ?? []}
           templateMapUrl={detail.templateMapUrl ?? ""}
           bankAccount={bankAccount}
+          musicGenres={musicGenres}
           templateTextDiffers={detail.templateTextDiffers ?? false}
           onClose={() => setDetail(null)}
           onSaved={(updated) => {
