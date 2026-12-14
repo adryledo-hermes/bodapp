@@ -140,3 +140,30 @@ describe("filterGuests — accommodation", () => {
     ).toEqual([]);
   });
 });
+
+describe("filterGuests — allergy status", () => {
+  const rows = [
+    makeGuest({ id: "none1", fullName: "Sin Alergias", allergies: [] }),
+    makeGuest({ id: "none2", fullName: "Otra Sin Alergias", allergies: ["  "] }),
+    makeGuest({ id: "any1", fullName: "Con Gluten", allergies: ["gluten"] }),
+    makeGuest({ id: "any2", fullName: "Con Frutos", allergies: ["frutos secos"] }),
+  ];
+  const ids = (filters: Parameters<typeof filterGuests>[1]) =>
+    filterGuests(rows, filters).map((g) => g.id);
+
+  it("\"none\" keeps only guests with no allergy declared", () => {
+    expect(ids({ allergyStatus: "none" })).toEqual(["none1", "none2"]);
+  });
+
+  it("\"any\" keeps only guests with at least one allergy", () => {
+    expect(ids({ allergyStatus: "any" })).toEqual(["any1", "any2"]);
+  });
+
+  it("a specific term still matches within the allergy list", () => {
+    expect(ids({ allergy: "gluten" })).toEqual(["any1"]);
+  });
+
+  it("an empty status keeps everyone", () => {
+    expect(ids({ allergyStatus: "" })).toHaveLength(rows.length);
+  });
+});

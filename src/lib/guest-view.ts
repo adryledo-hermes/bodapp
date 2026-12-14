@@ -43,10 +43,15 @@ export interface GuestFilters {
   search?: string;
   rsvpStatus?: RsvpStatus | "";
   allergy?: string;
+  /** "any" = has at least one allergy, "none" = has none declared. */
+  allergyStatus?: AllergyStatus | "";
   tableId?: string;
   /** Tri-state accommodation answer, or "" for everyone. */
   accommodation?: AccommodationFilter;
 }
+
+/** Whether the guest declared any allergy at all. */
+export type AllergyStatus = "any" | "none";
 
 /** "yes" needs a bed, "no" does not, "unknown" has not answered yet. */
 export type AccommodationFilter = "" | "yes" | "no" | "unknown";
@@ -78,6 +83,19 @@ function matchesAllergy(g: GuestCardData, term: string): boolean {
   return g.allergies.some((a) => normalize(a).includes(q));
 }
 
+/**
+ * "any" = the guest declared at least one allergy, "none" = they declared
+ * nothing. Distinct from the free-text term, which looks for a specific one.
+ */
+function matchesAllergyStatus(
+  g: GuestCardData,
+  status: AllergyStatus | ""
+): boolean {
+  if (!status) return true;
+  const declared = g.allergies.some((a) => a.trim().length > 0);
+  return status === "any" ? declared : !declared;
+}
+
 function matchesTable(g: GuestCardData, tableId: string): boolean {
   if (!tableId) return true;
   return g.table?.id === tableId;
@@ -106,6 +124,7 @@ export function filterGuests(
     search = "",
     rsvpStatus = "",
     allergy = "",
+    allergyStatus = "",
     tableId = "",
     accommodation = "",
   } = filters;
@@ -114,6 +133,7 @@ export function filterGuests(
       matchesSearch(g, search) &&
       matchesRsvp(g, rsvpStatus) &&
       matchesAllergy(g, allergy) &&
+      matchesAllergyStatus(g, allergyStatus) &&
       matchesTable(g, tableId) &&
       matchesAccommodation(g, accommodation)
   );

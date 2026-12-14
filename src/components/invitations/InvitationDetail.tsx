@@ -26,6 +26,8 @@ export default function InvitationDetail({
   locale,
   templateSections = [],
   templateTextDiffers = false,
+  templateMapUrl = "",
+  bankAccount = "",
   onClose,
   onSaved,
 }: {
@@ -36,6 +38,10 @@ export default function InvitationDetail({
   locale: Locale;
   /** Template-level section whitelist (empty = legacy → everything visible). */
   templateSections?: string[];
+  /** Map embed from the linked template — the invitation renders it too. */
+  templateMapUrl?: string;
+  /** Couple's IBAN, shown when the "bank" section is visible. */
+  bankAccount?: string;
   /** True when this invitation's custom text differs from its template. */
   templateTextDiffers?: boolean;
   onClose: () => void;
@@ -59,6 +65,21 @@ export default function InvitationDetail({
   const t = (key: string, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
   const qrUrl = `/api/invitation/${invitation.id}/qr`;
+
+  /** Days/hours/minutes until the event, for the preview's countdown block. */
+  function countdownUntil(date: string, time: string) {
+    if (!date) return null;
+    const when = new Date(`${date}T${time || "00:00"}`);
+    if (Number.isNaN(when.getTime())) return null;
+    const minutes = Math.floor((when.getTime() - Date.now()) / 60000);
+    if (minutes <= 0) return null;
+    return {
+      days: Math.floor(minutes / 1440),
+      hours: Math.floor((minutes % 1440) / 60),
+      minutes: minutes % 60,
+    };
+  }
+  const countdown = countdownUntil(content.date, content.time);
 
   /** Adopt the linked template's text: clears this invitation's overrides. */
   async function useTemplateText() {
@@ -272,46 +293,138 @@ export default function InvitationDetail({
             )}
           </div>
 
-          {/* Right: live preview */}
+          {/* Right: live preview — the WHOLE invitation, scrolled inside a phone
+              frame. Anything clamped here reads as a broken preview, so every
+              section renders in full and the frame scrolls instead. */}
           <div className="flex flex-col gap-3">
             <p className="text-[10px] font-semibold uppercase tracking-[0.25em] text-slate-400">{t("invman.preview")}</p>
             <div className="overflow-hidden rounded-[2rem] border border-[#D8D1C7] bg-[#FCFAF6] shadow-[0_12px_40px_rgba(93,79,63,0.10)]">
-              {content.imageUrl && (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={content.imageUrl} alt={t("invman.preview")} className="max-h-40 w-full object-cover" />
-              )}
-              <div className="px-5 py-6 text-center">
-                <p className="text-[10px] uppercase tracking-[0.36em] text-[#7A6A5A]">{t("inv.invitation")}</p>
-                <div className="mx-auto mt-3 h-px w-10 bg-[#7A6A5A]" />
-                <h3 className="inv-serif mt-3 text-2xl font-normal italic tracking-wide text-[#403B36]">
-                  {invitation.title}
-                </h3>
-                {content.message && (
-                  <p className="inv-serif mt-3 text-sm italic leading-relaxed text-[#5D554D] line-clamp-2">{content.message}</p>
+              <div className="max-h-[62vh] overflow-y-auto overscroll-contain">
+                {content.imageUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={content.imageUrl} alt={t("inv.invitation")} className="max-h-40 w-full object-cover" />
                 )}
-              </div>
 
-              <div className="mx-5 grid gap-2 rounded-2xl bg-[#F3EFE8] p-4 text-center text-xs text-[#5D554D] sm:grid-cols-2">
-                {content.date && <div><span className="font-semibold text-[#7A6A5A]">{t("inv.dateLabel")}: </span>{content.date}</div>}
-                {content.time && <div><span className="font-semibold text-[#7A6A5A]">{t("inv.timeLabel")}: </span>{content.time}</div>}
-                {venue && <div className="sm:col-span-2"><span className="font-semibold text-[#7A6A5A]">{t("inv.venueLabel")}: </span>{venue}</div>}
-                {content.dressCode && <div className="sm:col-span-2"><span className="font-semibold text-[#7A6A5A]">{t("inv.dressCodeLabel")}: </span>{content.dressCode}</div>}
-              </div>
-
-              {content.schedule && (
-                <div className="mx-5 border-t border-[#D8D1C7] px-0 pb-2 pt-4 text-center">
-                  <p className="inv-serif text-sm italic font-normal text-[#403B36]">{t("inv.scheduleTitle")}</p>
-                  <p className="mt-1 whitespace-pre-line text-[11px] leading-5 text-[#5D554D]">{content.schedule}</p>
+                <div className="px-5 py-6 text-center">
+                  <p className="text-[10px] uppercase tracking-[0.36em] text-[#7A6A5A]">{t("inv.invitation")}</p>
+                  <div className="mx-auto mt-3 h-px w-10 bg-[#7A6A5A]" />
+                  <h3 className="inv-serif mt-3 text-2xl font-normal italic tracking-wide text-[#403B36]">
+                    {[content.titleA, content.titleB].filter(Boolean).join(" & ") || invitation.title}
+                  </h3>
+                  {guestList.length > 0 && (
+                    <p className="mt-3 text-[10px] uppercase tracking-[0.18em] text-[#8B8176]">
+                      {t("inv.forLabel")} {guestList.map((g) => g.fullName).join(", ")}
+                    </p>
+                  )}
                 </div>
-              )}
 
-              {((isSectionVisible(templateSections, "directions") && content.directions) ||
-                (isSectionVisible(templateSections, "accommodation") && content.accommodation)) && (
-                <div className="mx-5 grid gap-2 pb-5 sm:grid-cols-2">
-                  {isSectionVisible(templateSections, "directions") && content.directions && <div className="rounded-xl bg-[#F3EFE8] p-3 text-center"><p className="inv-serif text-xs italic text-[#403B36]">{t("inv.directionsTitle")}</p><p className="mt-1 text-[11px] text-[#5D554D] whitespace-pre-line line-clamp-2">{content.directions}</p></div>}
-                  {isSectionVisible(templateSections, "accommodation") && content.accommodation && <div className="rounded-xl bg-[#F3EFE8] p-3 text-center"><p className="inv-serif text-xs italic text-[#403B36]">{t("inv.accommodationTitle")}</p><p className="mt-1 text-[11px] text-[#5D554D] whitespace-pre-line line-clamp-2">{content.accommodation}</p></div>}
+                <div className="space-y-5 px-5 pb-6">
+                  {isSectionVisible(templateSections, "message") && content.message && (
+                    <p className="whitespace-pre-line break-words text-center text-sm italic leading-6 text-[#5D554D]">
+                      {content.message}
+                    </p>
+                  )}
+
+                  {isSectionVisible(templateSections, "countdown") && countdown && (
+                    <div className="border-y border-[#D8D1C7] py-4 text-center">
+                      <p className="text-[9px] uppercase tracking-[0.28em] text-[#8B8176]">{t("inv.countdown")}</p>
+                      <div className="mt-2 flex justify-center gap-5 text-[#7A6A5A]">
+                        {[
+                          [countdown.days, t("inv.days")],
+                          [countdown.hours, t("inv.hours")],
+                          [countdown.minutes, t("inv.minutes")],
+                        ].map(([value, label]) => (
+                          <div key={String(label)}>
+                            <strong className="inv-serif block text-xl font-normal">{value}</strong>
+                            <span className="text-[9px] uppercase tracking-wider">{label}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {(isSectionVisible(templateSections, "details") || isSectionVisible(templateSections, "dressCode")) && (
+                    <div className="grid gap-2 rounded-2xl bg-[#F3EFE8] p-4 text-center text-[11px] text-[#5D554D]">
+                      {isSectionVisible(templateSections, "details") && content.date && (
+                        <div><span className="font-semibold text-[#7A6A5A]">{t("inv.dateLabel")}: </span>{content.date}</div>
+                      )}
+                      {isSectionVisible(templateSections, "details") && content.time && (
+                        <div><span className="font-semibold text-[#7A6A5A]">{t("inv.timeLabel")}: </span>{content.time}</div>
+                      )}
+                      {isSectionVisible(templateSections, "details") && venue && (
+                        <div><span className="font-semibold text-[#7A6A5A]">{t("inv.venueLabel")}: </span>{venue}</div>
+                      )}
+                      {isSectionVisible(templateSections, "dressCode") && content.dressCode && (
+                        <div><span className="font-semibold text-[#7A6A5A]">{t("inv.dressCodeLabel")}: </span>{content.dressCode}</div>
+                      )}
+                    </div>
+                  )}
+
+                  {isSectionVisible(templateSections, "schedule") && content.schedule && (
+                    <div className="border-t border-[#D8D1C7] pt-4 text-center">
+                      <p className="inv-serif text-sm italic text-[#403B36]">{t("inv.scheduleTitle")}</p>
+                      <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-5 text-[#5D554D]">{content.schedule}</p>
+                    </div>
+                  )}
+
+                  {isSectionVisible(templateSections, "directions") && (content.directions || templateMapUrl) && (
+                    <div className="space-y-2 rounded-xl bg-[#F3EFE8] p-3 text-center">
+                      <p className="inv-serif text-xs italic text-[#403B36]">{t("inv.directionsTitle")}</p>
+                      {content.directions && (
+                        <p className="whitespace-pre-line break-words text-[11px] leading-5 text-[#5D554D]">{content.directions}</p>
+                      )}
+                      {templateMapUrl && (
+                        <iframe
+                          src={templateMapUrl}
+                          title={t("inv.mapTitle")}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          className="h-36 w-full rounded-lg border-0"
+                          allowFullScreen
+                        />
+                      )}
+                    </div>
+                  )}
+
+                  {isSectionVisible(templateSections, "accommodation") && content.accommodation && (
+                    <div className="rounded-xl bg-[#F3EFE8] p-3 text-center">
+                      <p className="inv-serif text-xs italic text-[#403B36]">{t("inv.accommodationTitle")}</p>
+                      <p className="mt-1 whitespace-pre-line break-words text-[11px] leading-5 text-[#5D554D]">{content.accommodation}</p>
+                    </div>
+                  )}
+
+                  {isSectionVisible(templateSections, "bank") && bankAccount && (
+                    <div className="rounded-xl border border-slate-200 p-3 text-center">
+                      <p className="text-[11px] font-semibold text-slate-900">{t("inv.bankTransfer")}</p>
+                      <p className="mt-1 font-mono text-[11px] tracking-wide text-slate-700">{bankAccount}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">{t("inv.bankHelp")}</p>
+                    </div>
+                  )}
+
+                  {isSectionVisible(templateSections, "rsvp") && (
+                    <div className="space-y-2 border-t border-[#D8D1C7] pt-4">
+                      <p className="text-center text-xs font-semibold text-slate-900">{t("inv.confirmTitle")}</p>
+                      <p className="text-center text-[10px] text-slate-500">{t("inv.adultsSection")}</p>
+                      <div className="pointer-events-none space-y-1.5 opacity-80" aria-hidden>
+                        {guestList.map((g) => (
+                          <div key={g.id} className="flex items-center justify-between rounded-lg border border-slate-200 px-2 py-1.5 text-[11px] text-slate-600">
+                            <span className="truncate">{g.fullName}</span>
+                            <span className="ml-2 shrink-0 text-[9px] uppercase tracking-wider text-slate-400">
+                              {t("guest.status.pending")}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      {isSectionVisible(templateSections, "accommodationQuestion") && (
+                        <p className="text-center text-[10px] text-slate-500">{t("inv.accommodationQuestion")}</p>
+                      )}
+                      <div className="pointer-events-none rounded-lg bg-[#7A6A5A] py-2 text-center text-[11px] font-semibold text-white opacity-90">
+                        {t("inv.saveResponse")}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
 
             {/* QR */}

@@ -27,6 +27,8 @@ export interface ManagerInvitation {
   templateId?: string | null;
   /** Section whitelist of that template (drives the detail preview). */
   templateSections?: string[];
+  /** Map embed of that template (the invitation renders it too). */
+  templateMapUrl?: string;
   /** Custom text differs from the linked template → show the notice. */
   templateTextDiffers?: boolean;
   guests: Array<{ id: string; fullName: string; phone: string | null; plusOneAllowed: boolean; plusOneName: string | null }>;
@@ -42,6 +44,7 @@ export default function InvitationsManager({
   invitations: initial,
   guests,
   venue,
+  bankAccount,
   slug,
   baseUrl,
   locale,
@@ -50,6 +53,8 @@ export default function InvitationsManager({
   invitations: ManagerInvitation[];
   guests: InviteeOption[];
   venue: string;
+  /** Couple's IBAN, rendered in the preview when the bank section is on. */
+  bankAccount: string;
   slug: string;
   baseUrl: string;
   locale: Locale;
@@ -459,6 +464,8 @@ export default function InvitationsManager({
           baseUrl={baseUrl}
           locale={locale}
           templateSections={detail.templateSections ?? []}
+          templateMapUrl={detail.templateMapUrl ?? ""}
+          bankAccount={bankAccount}
           templateTextDiffers={detail.templateTextDiffers ?? false}
           onClose={() => setDetail(null)}
           onSaved={(updated) => {

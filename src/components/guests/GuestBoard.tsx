@@ -19,6 +19,9 @@ const inputClassName =
 
 /** Sentinel value for the allergy dropdown's custom free-text entry. */
 const ALLERGY_CUSTOM = "__custom__";
+/** Dropdown entries that filter by "has none" / "has at least one". */
+const ALLERGY_NONE = "__none__";
+const ALLERGY_ANY = "__any__";
 
 function Stat({
   label,
@@ -67,13 +70,27 @@ export default function GuestBoard({
 
   const t = (key: string) => translate(locale, key);
 
-  // The effective allergy filter term: the chosen option, or the free text when
-  // the custom entry is selected.
-  const allergy = allergySel === ALLERGY_CUSTOM ? allergyCustom : allergySel;
+  // The effective allergy filter: a status filter for the two "none"/"any"
+  // entries, the free text for the custom entry, otherwise a specific allergen.
+  const allergyStatus =
+    allergySel === ALLERGY_NONE ? "none" : allergySel === ALLERGY_ANY ? "any" : "";
+  const allergy =
+    allergySel === ALLERGY_CUSTOM
+      ? allergyCustom
+      : allergyStatus
+        ? ""
+        : allergySel;
 
   const filtered = useMemo(
-    () => filterGuests(guests, { search, rsvpStatus, allergy, accommodation }),
-    [guests, search, rsvpStatus, allergy, accommodation]
+    () =>
+      filterGuests(guests, {
+        search,
+        rsvpStatus,
+        allergy,
+        allergyStatus,
+        accommodation,
+      }),
+    [guests, search, rsvpStatus, allergy, allergyStatus, accommodation]
   );
 
   const stays = useMemo(
@@ -206,6 +223,8 @@ export default function GuestBoard({
             aria-label={t("guest.allergyAria")}
           >
             <option value="">{t("guest.allAllergies")}</option>
+            <option value={ALLERGY_NONE}>{t("guest.allergyNone")}</option>
+            <option value={ALLERGY_ANY}>{t("guest.allergyAny")}</option>
             {ALLERGY_OPTIONS.map((a) => (
               <option key={a} value={a}>
                 {a}
