@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import type { PublicGuest } from "@/lib/invitation-public";
 import { translate, type Locale } from "@/lib/i18n";
 import { buildInvitationUrl } from "@/lib/qr";
 import { ensureInternational } from "@/lib/phone-prefix";
@@ -31,7 +32,8 @@ export interface ManagerInvitation {
   templateMapUrl?: string;
   /** Custom text differs from the linked template → show the notice. */
   templateTextDiffers?: boolean;
-  guests: Array<{ id: string; fullName: string; phone: string | null; plusOneAllowed: boolean; plusOneName: string | null }>;
+  /** The invitees, redacted exactly like the public page sees them. */
+  guests: Array<PublicGuest & { phone: string | null }>;
 }
 
 /**
@@ -181,7 +183,19 @@ export default function InvitationsManager({
       setSelected(new Set());
       setShowForm(false);
       setInvitations((prev) => [
-        { id: data.invitation.id, title: data.invitation.title, content: data.invitation.content, guests: data.invitation.guests.map((g: Record<string, unknown>) => ({ id: g.id as string, fullName: g.fullName as string, phone: (g.phone as string | null) ?? null, plusOneAllowed: g.plusOneAllowed as boolean, plusOneName: (g.plusOneName as string | null) ?? null })) },
+        { id: data.invitation.id, title: data.invitation.title, content: data.invitation.content, guests: data.invitation.guests.map((g: Record<string, unknown>) => ({
+          id: g.id as string,
+          fullName: g.fullName as string,
+          alias: (g.alias as string | null) ?? null,
+          phone: (g.phone as string | null) ?? null,
+          isChild: false,
+          allergies: [] as string[],
+          musicPrefs: [] as string[],
+          plusOneAllowed: g.plusOneAllowed as boolean,
+          plusOneName: (g.plusOneName as string | null) ?? null,
+          rsvpStatus: "pending" as const,
+          needsAccommodation: null,
+        })) },
         ...prev,
       ]);
       router.refresh();

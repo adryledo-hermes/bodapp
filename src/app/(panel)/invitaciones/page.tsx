@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireSession, tenantWhere } from "@/lib/auth-guard";
 import InvitationsManager from "@/components/invitations/InvitationsManager";
 import { normalizeTemplateContent } from "@/lib/invitation";
+import { publicPlateOf } from "@/lib/invitation-public";
 import { pickTemplate } from "@/lib/invitation-template-pick";
 import { invitationTextDiffers } from "@/lib/invitation-sync";
 import { getLocale } from "@/lib/locale-server";
@@ -27,7 +28,21 @@ export default async function InvitacionesPage() {
         content: true,
         sent: true,
         templateId: true,
-        guests: { select: { id: true, fullName: true, phone: true, plusOneAllowed: true, plusOneName: true } },
+        guests: {
+          select: {
+            id: true,
+            fullName: true,
+            alias: true,
+            phone: true,
+            isChild: true,
+            allergies: true,
+            musicPrefs: true,
+            plusOneAllowed: true,
+            plusOneName: true,
+            rsvpStatus: true,
+            needsAccommodation: true,
+          },
+        },
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -67,7 +82,7 @@ export default async function InvitacionesPage() {
       content: inv.content,
       sent: inv.sent,
       templateId: linked?.id ?? null,
-      guests: inv.guests,
+      guests: inv.guests.map((g) => ({ ...publicPlateOf(g), phone: g.phone })),
       templateSections: templateContent.sections,
       templateMapUrl: templateContent.mapUrl,
       templateTextDiffers: invitationTextDiffers(inv.content, linked?.content),
