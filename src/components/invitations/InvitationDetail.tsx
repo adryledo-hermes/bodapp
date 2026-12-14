@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { normalizeInvitationContent, type InvitationContent } from "@/lib/invitation-inline";
 import { DEFAULT_TEMPLATE } from "@/lib/invitation";
+import { musicGenresOf } from "@/lib/music";
 import { translate, type Locale } from "@/lib/i18n";
 import { buildInvitationUrl } from "@/lib/qr";
 import type { InvitationView, PublicGuest } from "@/lib/invitation-public";
@@ -30,6 +31,7 @@ export default function InvitationDetail({
   templateTextDiffers = false,
   templateMapUrl = "",
   bankAccount = "",
+  musicGenres = [],
   onClose,
   onSaved,
 }: {
@@ -44,6 +46,8 @@ export default function InvitationDetail({
   templateMapUrl?: string;
   /** Couple's IBAN, shown when the "bank" section is visible. */
   bankAccount?: string;
+  /** The couple's own genre list (empty = the defaults). */
+  musicGenres?: string[];
   /** True when this invitation's custom text differs from its template. */
   templateTextDiffers?: boolean;
   onClose: () => void;
@@ -90,6 +94,7 @@ export default function InvitationDetail({
     greeting: "",
     bankAccount: bankAccount || null,
     inline: { imageUrl: content.imageUrl || null },
+    musicGenres: musicGenresOf({ musicGenres }),
   };
 
   /** Adopt the linked template's text: clears this invitation's overrides. */

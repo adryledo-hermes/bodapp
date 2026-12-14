@@ -67,6 +67,11 @@ export async function POST(req: Request) {
       if (raw && "needsAccommodation" in raw) {
         data.needsAccommodation = g.needsAccommodation;
       }
+      // Song request: only when the client sent the key, so a partial payload
+      // never clears a song the couple typed in the panel.
+      if (raw && "favoriteSong" in raw) {
+        data.favoriteSong = g.favoriteSong;
+      }
       return prisma.guest.update({
         where: { id: g.id },
         data,

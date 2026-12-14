@@ -30,6 +30,12 @@ describe("RSVP_STATUSES", () => {
 });
 
 describe("normalizeRsvpInput", () => {
+  it("keeps a trimmed song request and drops a blank one", () => {
+    expect(normalizeRsvpInput({ favoriteSong: "  Bailando  " }).favoriteSong).toBe("Bailando");
+    expect(normalizeRsvpInput({ favoriteSong: "   " }).favoriteSong).toBeNull();
+    expect(normalizeRsvpInput({ favoriteSong: 42 }).favoriteSong).toBeNull();
+  });
+
   it("defaults to pending + empty arrays + null plusOneName for empty input", () => {
     expect(normalizeRsvpInput({})).toEqual({
       id: "",
@@ -37,6 +43,7 @@ describe("normalizeRsvpInput", () => {
       plusOneName: null,
       allergies: [],
       musicPrefs: [],
+      favoriteSong: null,
       needsAccommodation: null,
     });
     expect(normalizeRsvpInput(undefined)).toEqual({
@@ -45,6 +52,7 @@ describe("normalizeRsvpInput", () => {
       plusOneName: null,
       allergies: [],
       musicPrefs: [],
+      favoriteSong: null,
       needsAccommodation: null,
     });
   });

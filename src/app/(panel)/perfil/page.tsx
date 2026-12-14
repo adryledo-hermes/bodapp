@@ -4,6 +4,7 @@ import { getLocale } from "@/lib/locale-server";
 import { translate } from "@/lib/i18n";
 import ProfileForm from "@/components/perfil/ProfileForm";
 import BackupSection from "@/components/perfil/BackupSection";
+import MusicGenresSection from "@/components/perfil/MusicGenresSection";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,10 @@ export default async function PerfilPage() {
         <p className="mt-1 text-sm text-slate-500">{t("p.perfil.subtitle")}</p>
       </div>
       <ProfileForm locale={locale} />
+      {/* The genre list guests pick from on their invitation. */}
+      <div className="mx-auto mt-6 max-w-lg">
+        <MusicGenresSection locale={locale} />
+      </div>
       {/* Export / restore of the wedding's own data. Always visible: its point
           is the day the server-side backup pipeline is what failed. */}
       <div className="mx-auto max-w-lg">

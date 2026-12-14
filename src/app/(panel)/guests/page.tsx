@@ -5,6 +5,7 @@ import GuestBoard from "@/components/guests/GuestBoard";
 import type { AccommodationFilter, GuestCardData } from "@/lib/guest-view";
 import { getLocale } from "@/lib/locale-server";
 import { plural, translate } from "@/lib/i18n";
+import { musicGenresOf } from "@/lib/music";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +25,19 @@ export default async function GuestsPage({
   const locale = await getLocale();
   const { accommodation } = await searchParams;
 
-  const guests = await prisma.guest.findMany({
-    where: tenantWhere(auth.session),
-    include: { table: true },
-    orderBy: { createdAt: "asc" },
-  });
+  const [guests, wedding] = await Promise.all([
+    prisma.guest.findMany({
+      where: tenantWhere(auth.session),
+      include: { table: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    prisma.wedding.findUnique({
+      where: { id: auth.session.weddingId },
+      select: { musicGenres: true },
+    }),
+  ]);
+  // The couple's own genre list; the historical defaults when they never set one.
+  const musicGenres = musicGenresOf(wedding);
 
   const cards: GuestCardData[] = guests.map((g) => ({
     id: g.id,
@@ -67,6 +76,7 @@ export default async function GuestsPage({
         guests={cards}
         locale={locale}
         initialAccommodation={parseAccommodation(accommodation)}
+        musicGenres={musicGenres}
       />
     </main>
   );

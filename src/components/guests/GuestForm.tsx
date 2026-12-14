@@ -14,7 +14,14 @@ import {
 const inputClassName =
   "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none";
 
-export default function GuestForm({ locale }: { locale: Locale }) {
+export default function GuestForm({
+  locale,
+  genres = MUSIC_GENRES,
+}: {
+  locale: Locale;
+  /** The couple's own genre list (Wedding.musicGenres). */
+  genres?: readonly string[];
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
 
@@ -339,7 +346,7 @@ export default function GuestForm({ locale }: { locale: Locale }) {
             {t("guest.genres")}
           </span>
           <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-200 p-2 sm:grid-cols-3">
-            {MUSIC_GENRES.map((g) => {
+            {genres.map((g) => {
               const checked = selectedGenres.includes(g);
               return (
                 <label

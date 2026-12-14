@@ -11,6 +11,7 @@ import { ALLERGY_OPTIONS } from "@/lib/guests";
 import { countAccommodationNeeds } from "@/lib/rsvp";
 import GuestCard from "./GuestCard";
 import GuestForm from "./GuestForm";
+import MusicSummary from "./MusicSummary";
 import GuestEditForm from "./GuestEditForm";
 import { translate, type Locale } from "@/lib/i18n";
 
@@ -52,11 +53,14 @@ export default function GuestBoard({
   guests,
   locale,
   initialAccommodation = "",
+  musicGenres,
 }: {
   guests: GuestCardData[];
   locale: Locale;
   /** Pre-selected accommodation filter, e.g. from the dashboard's link. */
   initialAccommodation?: AccommodationFilter;
+  /** The couple's own genre list (Wedding.musicGenres, defaults applied). */
+  musicGenres: string[];
 }) {
   const [search, setSearch] = useState("");
   const [rsvpStatus, setRsvpStatus] = useState<RsvpStatus | "">("");
@@ -178,8 +182,12 @@ export default function GuestBoard({
         </div>
       </section>
 
+      {/* Music: what the guests actually asked for, next to the numbers they
+          came from — same panel, no separate report to hunt down. */}
+      <MusicSummary guests={guests} genres={musicGenres} locale={locale} />
+
       {/* Add-guest form is always available, even with zero guests. */}
-      <GuestForm locale={locale} />
+      <GuestForm locale={locale} genres={musicGenres} />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <input
@@ -264,7 +272,12 @@ export default function GuestBoard({
       )}
 
       {editing && (
-        <GuestEditForm guest={editing} locale={locale} onClose={() => setEditing(null)} />
+        <GuestEditForm
+          guest={editing}
+          locale={locale}
+          genres={musicGenres}
+          onClose={() => setEditing(null)}
+        />
       )}
     </div>
   );

@@ -66,6 +66,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
       plusOneName: d.bringsPlusOne ? d.plusOneName.trim() || null : null,
       allergies: mergeCustomTags(d.selectedAllergies, d.allergyOther),
       musicPrefs: mergeCustomTags(d.selectedGenres, d.genreOther),
+      favoriteSong: d.favoriteSong.trim() || null,
       needsAccommodation: d.needsAccommodation,
     }));
     const res = await fetch("/api/rsvp", {

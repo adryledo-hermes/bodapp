@@ -18,6 +18,7 @@ import InvitationSheet, {
   type SectionState,
 } from "@/components/invite/InvitationSheet";
 import type { InvitationView, PublicGuest } from "@/lib/invitation-public";
+import { DEFAULT_MUSIC_GENRES } from "@/lib/music";
 
 interface TemplateEditorProps {
   initialContent: TemplateContent;
@@ -232,6 +233,7 @@ export default function TemplateEditor({
     greeting: "",
     bankAccount: draft.bankAccount || null,
     inline: { imageUrl: draft.imageUrl },
+    musicGenres: [...DEFAULT_MUSIC_GENRES],
   };
 
   async function uploadImage(file: File) {

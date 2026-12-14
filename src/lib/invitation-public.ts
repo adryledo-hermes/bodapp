@@ -10,6 +10,7 @@ import {
 } from "./invitation";
 import { normalizeInvitationContent } from "./invitation-inline";
 import { isRsvpStatus, type RsvpStatus } from "./rsvp";
+import { musicGenresOf } from "./music";
 
 /**
  * The subset of a Guest row the public page may need as input. Kept as plain
@@ -24,6 +25,7 @@ export interface InviteeGuest {
   isChild: boolean;
   allergies: string[];
   musicPrefs: string[];
+  favoriteSong: string | null;
   paperInvitation: boolean;
   plusOneAllowed: boolean;
   plusOneName: string | null;
@@ -42,6 +44,7 @@ export interface PublicGuest {
   isChild: boolean;
   allergies: string[];
   musicPrefs: string[];
+  favoriteSong: string | null;
   plusOneAllowed: boolean;
   plusOneName: string | null;
   rsvpStatus: RsvpStatus;
@@ -56,6 +59,7 @@ const SAFE_KEYS: (keyof PublicGuest)[] = [
   "isChild",
   "allergies",
   "musicPrefs",
+  "favoriteSong",
   "plusOneAllowed",
   "plusOneName",
   "rsvpStatus",
@@ -77,6 +81,7 @@ export function publicPlateOf(g: InviteeGuest): PublicGuest {
     isChild: g.isChild ?? false,
     allergies: Array.isArray(g.allergies) ? g.allergies : [],
     musicPrefs: Array.isArray(g.musicPrefs) ? g.musicPrefs : [],
+    favoriteSong: typeof g.favoriteSong === "string" && g.favoriteSong.trim() ? g.favoriteSong : null,
     plusOneAllowed: g.isChild ? false : g.plusOneAllowed,
     plusOneName: g.isChild ? null : g.plusOneName,
     rsvpStatus: isRsvpStatus(g.rsvpStatus) ? g.rsvpStatus : "pending",
@@ -105,6 +110,8 @@ export interface InvitationView {
   bankAccount: string | null;
   /** Per-invitation personalization image (design inherited from template). */
   inline: { imageUrl: string | null };
+  /** The couple's own genre list; the RSVP form offers exactly these. */
+  musicGenres: string[];
 }
 
 /** Build greeting — now returns empty (redundant with "For" label). */
@@ -120,7 +127,14 @@ function buildGreeting(_guests: PublicGuest[]): string {
  * - Surfaces the couple's bank account for the "Transferencia" section.
  */
 export function buildInvitationView(params: {
-  wedding: { coupleNameA: string; coupleNameB: string; bankAccount: string | null; venue: string | null };
+  wedding: {
+    coupleNameA: string;
+    coupleNameB: string;
+    bankAccount: string | null;
+    venue: string | null;
+    /** Empty/absent = the couple never configured a list → defaults. */
+    musicGenres?: string[] | null;
+  };
   template: unknown;
   invitation: { id: string };
   inline?: unknown;
@@ -157,6 +171,7 @@ export function buildInvitationView(params: {
     bankAccount: params.wedding.bankAccount ?? null,
     inline: {
       imageUrl: params.inline ? inline.imageUrl : base.imageUrl,
-    }
+    },
+    musicGenres: musicGenresOf(params.wedding),
   };
 }

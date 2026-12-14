@@ -31,23 +31,12 @@ export const ALLERGY_OPTIONS = [
   "Apio",
 ] as const;
 
-/** Music genre options (multiselect + free text). */
-export const MUSIC_GENRES = [
-  "Pop",
-  "Rock",
-  "Indie",
-  "Electrónica",
-  "Flamenco",
-  "Latino",
-  "Reguetón",
-  "Chiringuito",
-  "Clásica",
-  "Jazz",
-  "Funk / Soul",
-  "Sesión 80s",
-  "Sesión 90s",
-  "Baladas",
-] as const;
+/**
+ * Music genre options are now per-wedding (Wedding.musicGenres) and fall back
+ * to DEFAULT_MUSIC_GENRES. Kept as an export so callers that still need a
+ * fallback don't import two modules.
+ */
+export { DEFAULT_MUSIC_GENRES as MUSIC_GENRES } from "./music";
 
 /**
  * Merge checkbox-chosen tags with a free-text "other" tag: trims, drops

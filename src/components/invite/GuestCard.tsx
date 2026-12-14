@@ -17,6 +17,8 @@ interface GuestCardProps {
   t: (key: string, vars?: Record<string, string | number>) => string;
   /** false when the couple disabled the accommodation question in the template. */
   showAccommodation?: boolean;
+  /** The couple's own genre list; defaults when a caller omits it. */
+  genres?: readonly string[];
 }
 
 export default function GuestCard({
@@ -29,6 +31,7 @@ export default function GuestCard({
   onUpdate,
   t,
   showAccommodation = true,
+  genres = MUSIC_GENRES,
 }: GuestCardProps) {
   const isChild = !!(g as unknown as { isChild?: boolean }).isChild;
   const hasPlusOne = g.plusOneAllowed && !isChild;
@@ -161,7 +164,7 @@ export default function GuestCard({
                   {t("inv.musicLabel")}
                 </legend>
                 <div className="flex flex-wrap gap-1">
-                  {(MUSIC_GENRES as readonly string[]).map((opt) => {
+                  {genres.map((opt) => {
                     const active = draft.selectedGenres.includes(opt);
                     return (
                       <button
@@ -192,6 +195,19 @@ export default function GuestCard({
                   placeholder={t("inv.musicPlaceholder")}
                   className="mt-2 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-indigo-400 focus:outline-none"
                 />
+                <label className="mt-2 block">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-600">
+                    {t("guest.favoriteSong")}
+                  </span>
+                  <input
+                    type="text"
+                    value={draft.favoriteSong}
+                    onChange={(e) => onUpdate(g.id, { favoriteSong: e.target.value })}
+                    placeholder={t("guest.favoriteSongHint")}
+                    maxLength={200}
+                    className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-indigo-400 focus:outline-none"
+                  />
+                </label>
               </fieldset>
             )}
 
