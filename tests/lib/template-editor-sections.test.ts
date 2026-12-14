@@ -3,76 +3,102 @@ import { describe, expect, it } from "vitest";
 import { SECTION_KEYS } from "../../src/lib/invitation";
 import { messages } from "../../src/lib/i18n";
 
-const read = (rel: string) =>
-  readFileSync(new URL(`../../src/components/invitation/${rel}`, import.meta.url), "utf8");
+const src = (rel: string) =>
+  readFileSync(new URL(`../../src/${rel}`, import.meta.url), "utf8");
 
 /**
- * The visibility switches belong INSIDE each preview section — one per
- * section, in the preview, nowhere else. They sat in two wrong places before:
- * split between the editor form (seven) and the preview (three), then gathered
- * into a single panel above the phone. Both make the couple hunt for the switch
- * that owns a section.
+ * One invitation renderer for the guest page AND both previews.
  *
- * These are source assertions on purpose: the requirement is structural, and a
- * DOM test would not catch a switch quietly reappearing next to a form field.
- * They stay dependency-free too — importing the .tsx needs react, which the
- * unit tier does not have.
+ * The previews used to be hand-written copies of the invitation. They drifted:
+ * they dropped sections, clamped the text (`line-clamp-2`), and showed a fake
+ * one-line RSVP with no allergies, so the couple was judging an invitation the
+ * guest would never receive. The rule these tests pin is structural: the
+ * previews must MOUNT the guest renderer, never re-describe it.
  */
-describe("template section switches", () => {
-  const editor = read("TemplateEditor.tsx");
+describe("invitation preview fidelity", () => {
+  const editor = src("components/invitation/TemplateEditor.tsx");
+  const page = src("components/invite/InvitationPage.tsx");
+  const detail = src("components/invitations/InvitationDetail.tsx");
+  const sheet = src("components/invite/InvitationSheet.tsx");
 
-  it("has exactly one switch, defined in the preview helper", () => {
-    expect(editor.match(/<SectionToggle/g) ?? []).toHaveLength(1);
-    const toggleAt = editor.indexOf("<SectionToggle");
-    expect(toggleAt).toBeGreaterThan(editor.indexOf("const previewSection"));
-    expect(toggleAt).toBeLessThan(editor.indexOf("{/* ---- Live preview"));
+  it("previews mount the guest renderer instead of a copy", () => {
+    expect(editor).toContain("<InvitationSheet");
+    expect(detail).toContain("<InvitationSheet");
+    expect(page).toContain("<InvitationSheet");
   });
 
-  it("renders one section wrapper per key, inside the preview", () => {
-    const calls = [...editor.matchAll(/previewSection\(\s*"([a-zA-Z]+)"/g)].map((m) => m[1]);
-    expect(calls).toHaveLength(SECTION_KEYS.length);
-    expect(new Set(calls).size).toBe(SECTION_KEYS.length);
-    expect([...calls].sort()).toEqual([...SECTION_KEYS].sort());
+  it("only the sheet renders guest-facing invitation markup", () => {
+    // Labels, the map embed and the RSVP cards belong to the sheet alone: if
+    // they reappear in a preview, that preview is a copy again. The detail
+    // modal keeps its own *editor* form, so it is judged on the guest bits:
+    // no map embed, no guest card, no clamped text.
+    for (const [name, text] of [
+      ["TemplateEditor", editor],
+      ["InvitationPage", page],
+    ] as const) {
+      expect(text, name).not.toContain("inv.directionsTitle");
+      expect(text, name).not.toContain("inv.dateLabel");
+      expect(text, name).not.toContain("<iframe");
+      expect(text, name).not.toContain("<GuestCard");
+      expect(text, name).not.toContain("line-clamp");
+    }
+    expect(detail).not.toContain("<iframe");
+    expect(detail).not.toContain("<GuestCard");
+    expect(detail).not.toContain("line-clamp");
+    expect(sheet).toContain("inv.directionsTitle");
+    expect(sheet).toContain("<GuestCard");
+  });
 
-    const previewAt = editor.indexOf("Live preview");
-    expect(previewAt).toBeGreaterThan(-1);
-    for (const m of editor.matchAll(/previewSection\(\s*"[a-zA-Z]+"/g)) {
-      expect(m.index!).toBeGreaterThan(previewAt);
+  it("renders every section through the same gate", () => {
+    const gated = [...sheet.matchAll(/sec\(\s*"([a-zA-Z]+)"/g)].map((m) => m[1]);
+    expect(new Set(gated).size).toBe(SECTION_KEYS.length);
+    for (const key of SECTION_KEYS) expect(gated, key).toContain(key);
+  });
+
+  it("has exactly one switch, inside the preview chrome", () => {
+    expect(editor.match(/<SectionToggle/g) ?? []).toHaveLength(1);
+    const toggleAt = editor.indexOf("<SectionToggle");
+    expect(toggleAt).toBeGreaterThan(editor.indexOf("const previewChrome"));
+    expect(toggleAt).toBeLessThan(editor.indexOf("const previewView"));
+    expect(editor).toContain("chrome={previewChrome}");
+  });
+
+  it("gives every switch a label in both locales", () => {
+    const labels = [...editor.matchAll(/([a-zA-Z]+):\s*"tpl\.section\.([a-zA-Z]+)"/g)];
+    expect(labels).toHaveLength(SECTION_KEYS.length);
+    for (const key of SECTION_KEYS) {
+      const id = `tpl.section.${key}`;
+      expect(editor).toContain(`"${id}"`);
+      for (const locale of ["es", "en"] as const) {
+        expect(messages[locale][id], `${locale}:${id}`).toBeTruthy();
+        expect(messages[locale][id]).not.toBe(id);
+      }
     }
   });
 
-  it("keeps the switch when the section is hidden", () => {
-    // The helper renders the header row (with the switch) before choosing
-    // between body and the "hidden" note, so switching a section off cannot
-    // take its own switch away.
-    const helper = editor.slice(
-      editor.indexOf("const previewSection"),
-      editor.indexOf("{/* ---- Live preview")
+  it("keeps the switch when the section is hidden or empty", () => {
+    const chrome = editor.slice(
+      editor.indexOf("const previewChrome"),
+      editor.indexOf("const previewView")
     );
-    expect(helper).toContain("<SectionToggle");
-    expect(helper.indexOf("<SectionToggle")).toBeLessThan(helper.indexOf("tpl.sectionHidden"));
-    expect(helper).toContain("tpl.sectionHidden");
+    expect(chrome.indexOf("<SectionToggle")).toBeLessThan(
+      chrome.indexOf("tpl.sectionHidden")
+    );
+    expect(chrome).toContain("tpl.sectionEmpty");
+    // The sheet must call the chrome even when it has no body to show.
+    expect(sheet).toContain("state");
   });
 
-  it("mirrors the real invitation: venue and map are previewed", () => {
-    expect(editor).toContain("inv.venueLabel");
+  it("previews the venue and the map the guest gets", () => {
+    expect(sheet).toContain("inv.venueLabel");
+    expect(sheet).toContain("inv.mapTitle");
     expect(editor).toContain("initialVenue");
-    expect(editor).toContain("inv.mapTitle");
+    expect(detail).toContain("templateMapUrl");
   });
 
   it("never lets the whitelist reach zero", () => {
     // An empty list means "show everything" on the public page, so removing
     // the last section would silently un-hide the whole invitation.
     expect(editor).toContain("d.sections.length === 1");
-  });
-
-  it("has a label for every switch in both locales", () => {
-    for (const key of SECTION_KEYS) {
-      const id = `tpl.section.${key}`;
-      for (const locale of ["es", "en"] as const) {
-        expect(messages[locale][id], `${locale}:${id}`).toBeTruthy();
-        expect(messages[locale][id]).not.toBe(id);
-      }
-    }
   });
 });

@@ -3,7 +3,7 @@
 import { type RsvpStatus } from "@/lib/rsvp";
 import type { InvitationView } from "@/lib/invitation-public";
 import { ALLERGY_OPTIONS, MUSIC_GENRES } from "@/lib/guests";
-import type { GuestDraft } from "./InvitationPage";
+import type { GuestDraft } from "./guest-draft";
 
 /** Props for the standalone GuestCard component. */
 interface GuestCardProps {
