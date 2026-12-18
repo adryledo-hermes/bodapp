@@ -53,9 +53,10 @@ export default async function InvitePage({
   const t = (key: string) => translate(locale, key);
 
   const bypassOtp = guestOtpBypassEnabled();
-  // Which channel the guest will be told about (WhatsApp unless configured
-  // SMS-only). Read from env here so the server page renders the right copy.
-  const otpChannel = primaryChannel() ?? "whatsapp";
+  // Which channel the guest will be told about: the first channel in the
+  // configured OTP_CHANNEL_ORDER priority list. Read from env here so the
+  // server page renders the right copy.
+  const otpChannel = primaryChannel() ?? "sms";
 
   // Bypass mode: redirect to the route handler that sets the cookie and
   // bounces the guest to the invitation page — cookies().set() is safe only

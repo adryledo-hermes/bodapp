@@ -30,7 +30,7 @@ export default function OtpChallenge({
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  // Channel that actually delivered the code (WhatsApp unless SMS fallback ran).
+  // Channel that actually delivered the code (per OTP_CHANNEL_ORDER priority).
   const [deliveredChannel, setDeliveredChannel] = useState<
     "whatsapp" | "sms" | null
   >(null);
@@ -55,7 +55,7 @@ export default function OtpChallenge({
         setError(data.error || t("otp.errSend"));
         return;
       }
-      setDeliveredChannel(data.channel ?? channel ?? "whatsapp");
+      setDeliveredChannel(data.channel ?? channel ?? "sms");
       setStep(2);
     } catch {
       setError(t("otp.errNetwork"));
@@ -119,7 +119,7 @@ export default function OtpChallenge({
         <form onSubmit={handleVerify} className="flex flex-col gap-4">
           <p className="text-sm text-slate-500">
             {t(
-              (deliveredChannel ?? channel ?? "whatsapp") === "sms"
+              (deliveredChannel ?? channel ?? "sms") === "sms"
                 ? "otp.sentMsgSms"
                 : "otp.sentMsgWhatsapp"
             )}

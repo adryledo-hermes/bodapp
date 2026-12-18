@@ -94,9 +94,10 @@ Fill these values (never commit `.env`):
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `bodapp` / `bodapp` / `bodapp` | Credentials for the `postgres` service. `docker-compose.yml` interpolates all of these from `.env`, so all three (and `DATABASE_URL`) must agree. Change `POSTGRES_PASSWORD` for anything beyond local dev. |
 | `TWILIO_ACCOUNT_SID` | `ACxxxxxxxx...` | From Twilio console |
 | `TWILIO_AUTH_TOKEN` | `...` | From Twilio console |
-| `TWILIO_PHONE_NUMBER` | `+123****7890` | Verified SMS-capable number (only needed when the SMS fallback is enabled) |
-| `OTP_WHATSAPP_ENABLED` | `true` | WhatsApp is the primary OTP channel (default on) |
-| `OTP_SMS_ENABLED` | `false` | SMS fallback for the OTP (default off) |
+| `TWILIO_PHONE_NUMBER` | `+123****7890` | Verified SMS-capable number (required for the SMS OTP channel) |
+| `OTP_CHANNEL_ORDER` | `sms,whatsapp` | OTP channel priority list (first tried first); a channel counts only if listed here AND enabled below |
+| `OTP_SMS_ENABLED` | `true` | SMS OTP channel (default on) |
+| `OTP_WHATSAPP_ENABLED` | `false` | WhatsApp OTP channel (default off — with the values here, OTPs go by SMS only) |
 | `OTP_WHATSAPP_PROVIDER` | `twilio` | WhatsApp provider registered in `src/lib/otp-providers.ts` |
 | `OTP_SMS_PROVIDER` | `twilio` | SMS provider registered in `src/lib/otp-providers.ts` |
 | `TWILIO_WHATSAPP_FROM` | `+141****8886` | WhatsApp sender; defaults to Twilio's sandbox — set your approved sender in production |

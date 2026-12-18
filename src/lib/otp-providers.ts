@@ -2,8 +2,11 @@
  * Two abstraction layers over the OTP delivery services, so the provider can
  * be swapped without touching the OTP flow:
  *
- *   Layer 1 — WhatsAppProvider  (primary channel)
- *   Layer 2 — SmsProvider       (fallback channel)
+ *   Layer 1 — WhatsAppProvider
+ *   Layer 2 — SmsProvider
+ *
+ * (Layer numbering is just how the registries are organised; which channel
+ * is tried first is OTP_CHANNEL_ORDER in config — see ./otp-channels.ts.)
  *
  * Contract for BOTH layers:
  *   - `send(to, body, templateVars?)` takes a BARE E.164 number and the
