@@ -1,24 +1,33 @@
 /**
  * OTP delivery channels for the public invitation flow.
  *
- * WhatsApp is the primary channel; plain SMS survives as a FALLBACK and is
- * DISABLED by default. Both are configured by env vars:
+ * Which channels are tried, and in what order, is CONFIGURATION, not code:
  *
- *   OTP_WHATSAPP_ENABLED   default "true"  → try WhatsApp first
- *   OTP_SMS_ENABLED        default "false" → if WhatsApp fails (or is off),
- *                                            retry over SMS
+ *   OTP_CHANNEL_ORDER      comma-separated priority list, e.g.
+ *                          "sms,whatsapp" (try SMS first, WhatsApp only if
+ *                          SMS cannot deliver) or "whatsapp,sms".
+ *                          Unknown entries are ignored and duplicates are
+ *                          dropped. When unset/empty/no valid entry, the
+ *                          fallback order is sms → whatsapp.
+ *   OTP_SMS_ENABLED        default "true"  → SMS may deliver
+ *   OTP_WHATSAPP_ENABLED   default "false" → WhatsApp may deliver
  *   OTP_WHATSAPP_PROVIDER  default "twilio"  → which WhatsApp provider
  *   OTP_SMS_PROVIDER       default "twilio"  → which SMS provider
+ *
+ * `otpChannels()` intersects the two: it walks OTP_CHANNEL_ORDER and keeps
+ * only the channels whose ENABLED flag is on. So the example config
+ * (OTP_CHANNEL_ORDER="sms,whatsapp", WhatsApp off) delivers SMS-only, and
+ * flipping OTP_WHATSAPP_ENABLED on adds WhatsApp in the configured position.
+ * When OTP_CHANNEL_ORDER is present it is authoritative for the set as well:
+ * a channel not listed there is not tried, even if its flag is on.
  *
  * WHICH channel and WHICH provider are decided here; HOW a message is handed
  * to a service lives behind the two provider layers in ./otp-providers.ts, so
  * swapping Twilio for anything else is a registry entry, not a flow change.
  *
- * Delivery order is fixed (WhatsApp → SMS), so "fallback" always means "only
- * after WhatsApp could not deliver". When every channel is disabled `sendOtp`
- * returns { ok:false, error:"no otp channel enabled" } without touching the
- * network — the flow reports `sent:false` instead of pretending a code went
- * out.
+ * When no channel survives the intersection `sendOtp` returns
+ * { ok:false, error:"no otp channel enabled" } without touching the network —
+ * the flow reports `sent:false` instead of pretending a code went out.
  */
 
 import { ensureInternational } from "./phone-prefix";
@@ -45,7 +54,7 @@ export interface OtpSendResult {
   code?: string;
   /** Channel that actually delivered the message (set on success). */
   channel?: OtpChannel;
-  /** Channels tried, in order (WhatsApp first when both are enabled). */
+  /** Channels tried, in the order given by OTP_CHANNEL_ORDER. */
   attempted?: OtpChannel[];
 }
 
@@ -63,11 +72,19 @@ export type SmsResult = OtpSendResult;
 
 /** Env names, kept in one place so this module and the docs agree. */
 export const OTP_CHANNEL_ENV = [
+  "OTP_CHANNEL_ORDER",
   "OTP_WHATSAPP_ENABLED",
   "OTP_SMS_ENABLED",
   "OTP_WHATSAPP_PROVIDER",
   "OTP_SMS_PROVIDER",
 ] as const;
+
+/**
+ * Order used only when OTP_CHANNEL_ORDER is unset/empty or contains no known
+ * channel. Named here so the fallback is explicit — deployments should set
+ * OTP_CHANNEL_ORDER in config instead of relying on it.
+ */
+export const DEFAULT_OTP_CHANNEL_ORDER: OtpChannel[] = ["sms", "whatsapp"];
 
 /**
  * Test seam: inject providers (or `null` for "none configured") without
@@ -91,22 +108,47 @@ export function envFlag(name: string, fallback: boolean): boolean {
   return fallback;
 }
 
-/** WhatsApp channel — ON by default. */
-export function whatsappEnabled(): boolean {
-  return envFlag("OTP_WHATSAPP_ENABLED", true);
-}
-
-/** SMS fallback — OFF by default. */
+/** SMS channel — ON by default. */
 export function smsEnabled(): boolean {
-  return envFlag("OTP_SMS_ENABLED", false);
+  return envFlag("OTP_SMS_ENABLED", true);
 }
 
-/** Enabled channels, in the order they are tried. */
+/** WhatsApp channel — OFF by default. */
+export function whatsappEnabled(): boolean {
+  return envFlag("OTP_WHATSAPP_ENABLED", false);
+}
+
+/**
+ * Parse an OTP_CHANNEL_ORDER value into a priority list: split on commas,
+ * trim, lowercase, keep only known channels, drop duplicates (first wins).
+ * Returns [] for unset/blank/nothing-valid so callers can fall back. Pure.
+ */
+export function parseOtpChannelOrder(raw: string | undefined): OtpChannel[] {
+  if (!raw) return [];
+  const out: OtpChannel[] = [];
+  for (const part of raw.split(",")) {
+    const name = part.trim().toLowerCase();
+    if (name !== "sms" && name !== "whatsapp") continue;
+    if (!out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+/** The configured priority list, or the documented fallback when unset/invalid. */
+export function configuredChannelOrder(): OtpChannel[] {
+  const parsed = parseOtpChannelOrder(process.env.OTP_CHANNEL_ORDER);
+  return parsed.length > 0 ? parsed : [...DEFAULT_OTP_CHANNEL_ORDER];
+}
+
+/**
+ * Channels to try, in configured priority order: walk OTP_CHANNEL_ORDER and
+ * keep only channels whose ENABLED flag is on. A channel absent from a
+ * configured list is not tried.
+ */
 export function otpChannels(): OtpChannel[] {
-  const channels: OtpChannel[] = [];
-  if (whatsappEnabled()) channels.push("whatsapp");
-  if (smsEnabled()) channels.push("sms");
-  return channels;
+  return configuredChannelOrder().filter((channel) =>
+    channel === "sms" ? smsEnabled() : whatsappEnabled()
+  );
 }
 
 /** First enabled channel — what the UI should promise the guest. */
@@ -131,9 +173,9 @@ function resolveProvider(
 }
 
 /**
- * Send an OTP code over the configured channels: WhatsApp first, then SMS
- * only when the fallback is enabled. Matches `OtpSmsTransport`'s shape, so it
- * plugs straight into `OtpFlowDeps.sendSms`.
+ * Send an OTP code over the configured channels, in OTP_CHANNEL_ORDER
+ * priority, skipping any whose ENABLED flag is off. Matches
+ * `OtpSmsTransport`'s shape, so it plugs straight into `OtpFlowDeps.sendSms`.
  *
  * Order of operations: normalise the phone once (E.164), render the body
  * once, then walk the enabled channels until one accepts the message.
@@ -149,7 +191,7 @@ export async function sendOtp(
     logOtpFailure({
       code: "no_channel",
       detail:
-        "OTP_WHATSAPP_ENABLED and OTP_SMS_ENABLED are both off — nothing can be delivered",
+        "no OTP channel enabled (check OTP_CHANNEL_ORDER and OTP_*_ENABLED) — nothing can be delivered",
     });
     return { ok: false, error: "no otp channel enabled", attempted };
   }

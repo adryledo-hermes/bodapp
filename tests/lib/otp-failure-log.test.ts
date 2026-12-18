@@ -45,6 +45,7 @@ const PHONE = "+34611223344";
 const AUTH_TOKEN = "tw-auth-tok...";
 
 const ENV_KEYS = [
+  "OTP_CHANNEL_ORDER",
   "OTP_WHATSAPP_ENABLED",
   "OTP_SMS_ENABLED",
   "OTP_WHATSAPP_PROVIDER",
@@ -65,7 +66,7 @@ beforeEach(() => {
     saved[k] = process.env[k];
     delete process.env[k];
   }
-  // WhatsApp on, SMS off — the defaults a fresh deployment runs with.
+  // WhatsApp on, SMS off — the channel under test here (order list unset).
   process.env.OTP_WHATSAPP_ENABLED = "true";
   process.env.OTP_SMS_ENABLED = "false";
 });

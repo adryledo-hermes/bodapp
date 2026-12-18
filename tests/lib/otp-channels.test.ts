@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   buildOtpBody,
+  configuredChannelOrder,
   envFlag,
   otpChannels,
+  parseOtpChannelOrder,
   primaryChannel,
   sendOtp,
   smsEnabled,
@@ -18,6 +20,7 @@ import {
 } from "../../src/lib/twilio-provider";
 
 const ENV_KEYS = [
+  "OTP_CHANNEL_ORDER",
   "OTP_WHATSAPP_ENABLED",
   "OTP_SMS_ENABLED",
   "OTP_WHATSAPP_PROVIDER",
@@ -96,23 +99,23 @@ describe("envFlag", () => {
 });
 
 describe("channel configuration", () => {
-  it("defaults to WhatsApp only (SMS fallback disabled)", () => {
-    expect(whatsappEnabled()).toBe(true);
-    expect(smsEnabled()).toBe(false);
-    expect(otpChannels()).toEqual(["whatsapp"]);
-    expect(primaryChannel()).toBe("whatsapp");
-  });
-
-  it("enables the SMS fallback via OTP_SMS_ENABLED", () => {
-    process.env.OTP_SMS_ENABLED = "true";
-    expect(otpChannels()).toEqual(["whatsapp", "sms"]);
-  });
-
-  it("supports SMS-only when WhatsApp is turned off", () => {
-    process.env.OTP_WHATSAPP_ENABLED = "false";
-    process.env.OTP_SMS_ENABLED = "true";
+  it("defaults to SMS only (WhatsApp disabled)", () => {
+    expect(smsEnabled()).toBe(true);
+    expect(whatsappEnabled()).toBe(false);
     expect(otpChannels()).toEqual(["sms"]);
     expect(primaryChannel()).toBe("sms");
+  });
+
+  it("enables the WhatsApp channel via OTP_WHATSAPP_ENABLED", () => {
+    process.env.OTP_WHATSAPP_ENABLED = "true";
+    expect(otpChannels()).toEqual(["sms", "whatsapp"]);
+  });
+
+  it("supports WhatsApp-only when SMS is turned off", () => {
+    process.env.OTP_SMS_ENABLED = "false";
+    process.env.OTP_WHATSAPP_ENABLED = "true";
+    expect(otpChannels()).toEqual(["whatsapp"]);
+    expect(primaryChannel()).toBe("whatsapp");
   });
 
   it("reports no channel when everything is disabled", () => {
@@ -123,97 +126,152 @@ describe("channel configuration", () => {
   });
 });
 
-describe("sendOtp — channel dispatch", () => {
-  it("delivers over WhatsApp by default and never touches SMS", async () => {
-    const wa = fakeProvider("whatsapp", [true]);
-    const sms = fakeProvider("sms", [true]);
-    const res = await sendOtp(PHONE, "123456", {
-      whatsapp: wa,
-      sms: sms,
-    });
-    expect(res).toMatchObject({ ok: true, channel: "whatsapp" });
-    expect(res.attempted).toEqual(["whatsapp"]);
-    expect(wa.calls).toHaveLength(1);
-    expect(wa.calls[0].to).toBe(PHONE);
-    expect(wa.calls[0].body).toBe(buildOtpBody("123456"));
-    expect(sms.calls).toHaveLength(0);
+describe("OTP_CHANNEL_ORDER priority list", () => {
+  it("parses the config list: trims, lowercases, dedupes, drops unknowns", () => {
+    expect(parseOtpChannelOrder(" WhatsApp, SMS, whatsapp, pigeon ,")).toEqual([
+      "whatsapp",
+      "sms",
+    ]);
+    expect(parseOtpChannelOrder(undefined)).toEqual([]);
+    expect(parseOtpChannelOrder("")).toEqual([]);
+    expect(parseOtpChannelOrder("pigeon")).toEqual([]);
   });
 
-  it("falls back to SMS only when the fallback is enabled", async () => {
+  it("drives the order from config, not from code", () => {
     process.env.OTP_SMS_ENABLED = "true";
+    process.env.OTP_WHATSAPP_ENABLED = "true";
+    process.env.OTP_CHANNEL_ORDER = "whatsapp,sms";
+    expect(configuredChannelOrder()).toEqual(["whatsapp", "sms"]);
+    expect(otpChannels()).toEqual(["whatsapp", "sms"]);
+    expect(primaryChannel()).toBe("whatsapp");
+  });
+
+  it("keeps only enabled channels from the configured list", () => {
+    process.env.OTP_CHANNEL_ORDER = "whatsapp,sms";
+    // WhatsApp flag defaults off, so it is skipped despite being listed first.
+    expect(otpChannels()).toEqual(["sms"]);
+  });
+
+  it("treats a configured list as the set: unlisted enabled channels are not tried", () => {
+    process.env.OTP_SMS_ENABLED = "true";
+    process.env.OTP_WHATSAPP_ENABLED = "true";
+    process.env.OTP_CHANNEL_ORDER = "sms";
+    expect(otpChannels()).toEqual(["sms"]);
+  });
+
+  it("falls back to the documented order when the list is unset or invalid", () => {
+    process.env.OTP_SMS_ENABLED = "true";
+    process.env.OTP_WHATSAPP_ENABLED = "true";
+    expect(configuredChannelOrder()).toEqual(["sms", "whatsapp"]);
+    process.env.OTP_CHANNEL_ORDER = "pigeon";
+    expect(configuredChannelOrder()).toEqual(["sms", "whatsapp"]);
+    expect(otpChannels()).toEqual(["sms", "whatsapp"]);
+  });
+
+  it("dispatches in the configured order", async () => {
+    process.env.OTP_SMS_ENABLED = "true";
+    process.env.OTP_WHATSAPP_ENABLED = "true";
+    process.env.OTP_CHANNEL_ORDER = "whatsapp,sms";
     const wa = fakeProvider("whatsapp", [false]);
+    const sms = fakeProvider("sms", [true]);
+    const res = await sendOtp(PHONE, "123456", { whatsapp: wa, sms });
+    expect(res).toMatchObject({ ok: true, channel: "sms" });
+    expect(res.attempted).toEqual(["whatsapp", "sms"]);
+  });
+});
+
+describe("sendOtp — channel dispatch", () => {
+  it("delivers over SMS by default and never touches WhatsApp", async () => {
+    const wa = fakeProvider("whatsapp", [true]);
     const sms = fakeProvider("sms", [true]);
     const res = await sendOtp(PHONE, "123456", {
       whatsapp: wa,
       sms: sms,
     });
     expect(res).toMatchObject({ ok: true, channel: "sms" });
-    expect(res.attempted).toEqual(["whatsapp", "sms"]);
-    expect(wa.calls).toHaveLength(1);
+    expect(res.attempted).toEqual(["sms"]);
     expect(sms.calls).toHaveLength(1);
     expect(sms.calls[0].to).toBe(PHONE);
+    expect(sms.calls[0].body).toBe(buildOtpBody("123456"));
+    expect(wa.calls).toHaveLength(0);
   });
 
-  it("does NOT call SMS when WhatsApp delivered", async () => {
-    process.env.OTP_SMS_ENABLED = "true";
+  it("falls back to WhatsApp only when the fallback is enabled", async () => {
+    process.env.OTP_WHATSAPP_ENABLED = "true";
+    const wa = fakeProvider("whatsapp", [true]);
+    const sms = fakeProvider("sms", [false]);
+    const res = await sendOtp(PHONE, "123456", {
+      whatsapp: wa,
+      sms: sms,
+    });
+    expect(res).toMatchObject({ ok: true, channel: "whatsapp" });
+    expect(res.attempted).toEqual(["sms", "whatsapp"]);
+    expect(sms.calls).toHaveLength(1);
+    expect(wa.calls).toHaveLength(1);
+    expect(wa.calls[0].to).toBe(PHONE);
+  });
+
+  it("does NOT call WhatsApp when SMS delivered", async () => {
+    process.env.OTP_WHATSAPP_ENABLED = "true";
     const wa = fakeProvider("whatsapp", [true]);
     const sms = fakeProvider("sms", [true]);
     const res = await sendOtp(PHONE, "123456", {
       whatsapp: wa,
       sms: sms,
     });
-    expect(res.channel).toBe("whatsapp");
-    expect(sms.calls).toHaveLength(0);
+    expect(res.channel).toBe("sms");
+    expect(wa.calls).toHaveLength(0);
   });
 
-  it("fails without calling SMS when the fallback is disabled", async () => {
-    const wa = fakeProvider("whatsapp", [false]);
-    const sms = fakeProvider("sms", [true]);
+  it("fails without calling WhatsApp when the fallback is disabled", async () => {
+    const wa = fakeProvider("whatsapp", [true]);
+    const sms = fakeProvider("sms", [false]);
     const res = await sendOtp(PHONE, "123456", {
       whatsapp: wa,
       sms: sms,
     });
     expect(res.ok).toBe(false);
-    expect(res.error).toBe("whatsapp refused");
-    expect(res.attempted).toEqual(["whatsapp"]);
-    expect(sms.calls).toHaveLength(0);
+    expect(res.error).toBe("sms refused");
+    expect(res.attempted).toEqual(["sms"]);
+    expect(wa.calls).toHaveLength(0);
   });
 
   it("never touches the network when every channel is disabled", async () => {
+    process.env.OTP_SMS_ENABLED = "false";
     process.env.OTP_WHATSAPP_ENABLED = "false";
-    const wa = fakeProvider("whatsapp", [true]);
+    const sms = fakeProvider("sms", [true]);
     const res = await sendOtp(PHONE, "123456", {
-      whatsapp: wa,
+      sms: sms,
     });
     expect(res).toMatchObject({
       ok: false,
       error: "no otp channel enabled",
       attempted: [],
     });
-    expect(wa.calls).toHaveLength(0);
+    expect(sms.calls).toHaveLength(0);
   });
 
   it("reports an unconfigured provider instead of throwing", async () => {
-    const res = await sendOtp(PHONE, "123456", { whatsapp: null });
+    const res = await sendOtp(PHONE, "123456", { sms: null });
     expect(res.ok).toBe(false);
-    expect(res.error).toBe("whatsapp provider not configured");
-    expect(res.attempted).toEqual(["whatsapp"]);
+    expect(res.error).toBe("sms provider not configured");
+    expect(res.attempted).toEqual(["sms"]);
   });
 
   it("rejects an unusable phone before calling any provider", async () => {
-    const wa = fakeProvider("whatsapp", [true]);
+    const sms = fakeProvider("sms", [true]);
     const res = await sendOtp("???", "123456", {
-      whatsapp: wa,
+      sms: sms,
     });
     expect(res.ok).toBe(false);
-    expect(wa.calls).toHaveLength(0);
+    expect(sms.calls).toHaveLength(0);
   });
 
   it("resolves the provider from env when not injected", async () => {
-    process.env.OTP_WHATSAPP_PROVIDER = "nope";
+    process.env.OTP_SMS_PROVIDER = "nope";
     const res = await sendOtp(PHONE, "123456");
     expect(res.ok).toBe(false);
-    expect(res.error).toBe("whatsapp provider not configured");
+    expect(res.error).toBe("sms provider not configured");
   });
 });
 

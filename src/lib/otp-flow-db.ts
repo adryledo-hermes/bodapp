@@ -90,7 +90,7 @@ export function defaultOtpDeps(): OtpFlowDeps {
       });
     },
     rateLimiter: sharedRateLimiter,
-    // Channel-aware sender: WhatsApp first, SMS fallback per env config.
+    // Channel-aware sender: priority/enabled set from OTP_CHANNEL_ORDER + OTP_*_ENABLED.
     sendSms: sendOtp,
     gen: baseGen(),
     otpTtlMs,
