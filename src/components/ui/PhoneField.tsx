@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   browserDialCode,
   countryOptions,
+  filterCountryOptions,
   isoForDial,
   joinPhone,
   splitPhone,
@@ -20,6 +21,10 @@ type PhoneFieldProps = {
   locale: string;
   /** Accessible label for the prefix dropdown ("Prefix"). */
   prefixLabel: string;
+  /** Search-box label/placeholder inside the country dropdown. */
+  searchLabel?: string;
+  /** Message shown when the country search matches nothing. */
+  noResultsLabel?: string;
   placeholder?: string;
   required?: boolean;
   disabled?: boolean;
@@ -30,10 +35,12 @@ type PhoneFieldProps = {
  * national number.
  *
  * The dropdown defaults to the dial code already stored on the guest, falling
- * back to the browser's region on a blank form. The number field keeps the
- * spacing the user types while the parent always receives the canonical
- * "+34 600000000" form, so storage and the OTP allowlist never see a raw
- * half-typed string.
+ * back to the browser's region on a blank form. The closed control shows only
+ * the flag + prefix; opening it reveals a searchable list where each row
+ * shows the country name together with its prefix, filterable by name or
+ * dial code. The number field keeps the spacing the user types while the
+ * parent always receives the canonical "+34 600000000" form, so storage and
+ * the OTP allowlist never see a raw half-typed string.
  */
 export default function PhoneField({
   id,
@@ -42,6 +49,8 @@ export default function PhoneField({
   onChange,
   locale,
   prefixLabel,
+  searchLabel,
+  noResultsLabel,
   placeholder,
   required = false,
   disabled = false,
@@ -55,6 +64,8 @@ export default function PhoneField({
   // Keep the spacing the user typed; only re-sync when the stored number
   // actually changed to something else (load, reset, another editor).
   const [typed, setTyped] = useState(number);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     if (!prefix) return;
@@ -66,7 +77,12 @@ export default function PhoneField({
     setTyped((prev) => (prev.replace(/\D/g, "") === number ? prev : number));
   }, [number]);
 
-  const dial = options.find((option) => option.iso === iso)?.dial ?? "";
+  const selected = options.find((option) => option.iso === iso);
+  const dial = selected?.dial ?? "";
+  const filtered = useMemo(
+    () => filterCountryOptions(options, query),
+    [options, query]
+  );
   const digits = typed.replace(/\D/g, "");
   const numberId = id ?? "phone-number";
   const prefixId = `${numberId}-prefix`;
@@ -83,6 +99,12 @@ export default function PhoneField({
     onChange(digits ? joinPhone(nextDial, digits) : "");
   }
 
+  function pick(nextIso: string) {
+    applyCountry(nextIso);
+    setOpen(false);
+    setQuery("");
+  }
+
   return (
     <div>
       <label
@@ -93,23 +115,96 @@ export default function PhoneField({
         {required ? " *" : ""}
       </label>
       <div className="flex items-center gap-2">
-        <label className="sr-only" htmlFor={prefixId}>
-          {prefixLabel}
-        </label>
-        <select
-          id={prefixId}
-          value={iso}
-          onChange={(event) => applyCountry(event.target.value)}
-          aria-label={prefixLabel}
-          disabled={disabled}
-          className="w-32 shrink-0 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm text-slate-700 focus:border-indigo-400 focus:outline-none disabled:bg-slate-100"
+        <div
+          className="relative shrink-0"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              setOpen(false);
+              setQuery("");
+            }
+          }}
         >
-          {options.map((option) => (
-            <option key={option.iso} value={option.iso}>
-              {option.flag} {option.dial}
-            </option>
-          ))}
-        </select>
+          <button
+            type="button"
+            id={prefixId}
+            aria-label={prefixLabel}
+            aria-haspopup="listbox"
+            aria-expanded={open}
+            disabled={disabled}
+            onClick={() => {
+              setOpen((v) => !v);
+              setQuery("");
+            }}
+            className="flex w-28 items-center justify-between gap-1 rounded-lg border border-slate-300 bg-white px-2 py-2 text-sm text-slate-700 focus:border-indigo-400 focus:outline-none disabled:bg-slate-100"
+          >
+            <span>
+              {selected?.flag} {dial}
+            </span>
+            <span aria-hidden className="text-slate-400">
+              ▾
+            </span>
+          </button>
+
+          {open && !disabled && (
+            <div className="absolute top-full left-0 z-30 mt-1 w-64 max-w-[85vw] overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+              <div className="border-b border-slate-100 p-2">
+                <input
+                  type="search"
+                  value={query}
+                  autoFocus
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") {
+                      setOpen(false);
+                      setQuery("");
+                    } else if (event.key === "Enter" && filtered[0]) {
+                      event.preventDefault();
+                      pick(filtered[0].iso);
+                    }
+                  }}
+                  placeholder={searchLabel ?? prefixLabel}
+                  aria-label={searchLabel ?? prefixLabel}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none"
+                />
+              </div>
+              <ul
+                role="listbox"
+                aria-label={prefixLabel}
+                className="max-h-56 overflow-y-auto py-1"
+              >
+                {filtered.length === 0 ? (
+                  <li className="px-3 py-2 text-sm text-slate-400">
+                    {noResultsLabel ?? "—"}
+                  </li>
+                ) : (
+                  filtered.map((option) => (
+                    <li key={option.iso}>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={option.iso === iso}
+                        onClick={() => pick(option.iso)}
+                        className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-indigo-50 ${
+                          option.iso === iso
+                            ? "bg-indigo-50 font-medium text-indigo-900"
+                            : "text-slate-700"
+                        }`}
+                      >
+                        <span aria-hidden>{option.flag}</span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {option.name}
+                        </span>
+                        <span className="shrink-0 text-slate-500">
+                          {option.dial}
+                        </span>
+                      </button>
+                    </li>
+                  ))
+                )}
+              </ul>
+            </div>
+          )}
+        </div>
         <input
           id={numberId}
           type="tel"

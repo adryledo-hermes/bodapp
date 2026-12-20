@@ -10,6 +10,7 @@ import { buildInvitationUrl } from "@/lib/qr";
 import type { InvitationView, PublicGuest } from "@/lib/invitation-public";
 import InvitationSheet from "@/components/invite/InvitationSheet";
 import { ensureInternational } from "@/lib/phone-prefix";
+import { invitationHasPhone } from "@/lib/invitations";
 
 export interface InvitationDetailBase {
   id: string;
@@ -324,6 +325,18 @@ export default function InvitationDetail({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qrUrl} alt={t("invman.qr")} className="h-36 w-36 rounded-lg border border-slate-100 bg-white object-contain" />
               {(() => {
+                // Blocked like the manager card: with no phone-bearing guest
+                // the invitation is unreachable, so there is nothing to send.
+                if (!invitationHasPhone(invitation.guests)) {
+                  return (
+                    <p
+                      role="alert"
+                      className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                    >
+                      {t("invman.noPhoneMessage")}
+                    </p>
+                  );
+                }
                 const wa = whatsappShareLink();
                 return (
                   <a

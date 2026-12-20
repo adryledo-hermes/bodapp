@@ -112,6 +112,8 @@ export const guestSchema = z.object({
   plusOneName: z.string().optional().nullable(),
   isChild: z.boolean().optional().default(false),
   notes: z.string().optional().nullable(),
+  /** Attendance, editable by the couple from the guest card (PATCH). */
+  rsvpStatus: z.enum(["pending", "confirmed", "declined"]).optional(),
   seatNumber: z.number().int().min(1).nullable().optional(),
   photoUrl: photoUrlSchema,
 });

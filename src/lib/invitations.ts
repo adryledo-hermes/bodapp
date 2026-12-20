@@ -26,3 +26,14 @@ export function buildAcceptedPhones(guests: InviteeGuest[]): string[] {
   }
   return result;
 }
+
+/**
+ * Whether at least one guest on the invitation has a phone number. Without
+ * one, no guest can pass the phone-gated OTP access, so the invitation must
+ * not be sendable at all.
+ */
+export function invitationHasPhone(
+  guests: Array<{ phone: string | null | undefined }>
+): boolean {
+  return guests.some((g) => (g.phone ?? "").trim().length > 0);
+}

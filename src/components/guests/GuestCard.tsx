@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import type { GuestCardData } from "@/lib/guest-view";
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import type { GuestCardData, RsvpStatus } from "@/lib/guest-view";
 import { translate, type Locale } from "@/lib/i18n";
 
 const rsvpStyles: Record<string, { key: string; className: string }> = {
@@ -30,9 +31,71 @@ export default function GuestCard({
   locale: Locale;
   onEdit?: (guest: GuestCardData) => void;
 }) {
+  const router = useRouter();
   const [flipped, setFlipped] = useState(false);
+  const [status, setStatus] = useState<RsvpStatus>(
+    (["pending", "confirmed", "declined"].includes(guest.rsvpStatus)
+      ? guest.rsvpStatus
+      : "pending") as RsvpStatus
+  );
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState("");
 
-  const t = (key: string) => translate(locale, key);
+  useEffect(() => {
+    if (["pending", "confirmed", "declined"].includes(guest.rsvpStatus)) {
+      setStatus(guest.rsvpStatus as RsvpStatus);
+    }
+  }, [guest.rsvpStatus]);
+
+  const t = (key: string, vars?: Record<string, string | number>) =>
+    translate(locale, key, vars);
+
+  /** The couple can override the guest's attendance answer from the card. */
+  async function changeAttendance(next: RsvpStatus) {
+    if (busy || next === status) return;
+    const previous = status;
+    setStatus(next);
+    setBusy(true);
+    setActionError("");
+    try {
+      const res = await fetch(`/api/guests/${guest.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rsvpStatus: next }),
+      });
+      if (!res.ok) {
+        setStatus(previous);
+        setActionError(t("guest.errSave"));
+        return;
+      }
+      router.refresh();
+    } catch {
+      setStatus(previous);
+      setActionError(t("guest.errNetwork"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Remove the guest from the wedding, after an explicit confirmation. */
+  async function removeGuest() {
+    if (busy) return;
+    if (!window.confirm(t("guest.confirmRemove", { name: guest.fullName }))) return;
+    setBusy(true);
+    setActionError("");
+    try {
+      const res = await fetch(`/api/guests/${guest.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        setActionError(t("guest.errSave"));
+        return;
+      }
+      router.refresh();
+    } catch {
+      setActionError(t("guest.errNetwork"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="group relative block w-full text-left [perspective:1200px]">
@@ -161,6 +224,39 @@ export default function GuestCard({
         >
           ✏ {t("guest.edit")}
         </button>
+      )}
+
+      {/* Couple actions: attendance override + removal (after confirmation). */}
+      <div className="mt-2 flex items-center gap-2">
+        <label className="sr-only" htmlFor={`attendance-${guest.id}`}>
+          {t("guest.attendanceLabel")}
+        </label>
+        <select
+          id={`attendance-${guest.id}`}
+          value={status}
+          disabled={busy}
+          onChange={(event) =>
+            void changeAttendance(event.target.value as RsvpStatus)
+          }
+          className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs text-slate-700 focus:border-indigo-400 focus:outline-none disabled:opacity-50"
+        >
+          <option value="pending">{t("guest.status.pending")}</option>
+          <option value="confirmed">{t("guest.status.confirmed")}</option>
+          <option value="declined">{t("guest.status.declined")}</option>
+        </select>
+        <button
+          type="button"
+          onClick={() => void removeGuest()}
+          disabled={busy}
+          className="tap-min shrink-0 rounded-lg border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-50"
+        >
+          🗑 {t("guest.removeGuest")}
+        </button>
+      </div>
+      {actionError && (
+        <p role="alert" className="mt-1 text-xs text-red-600">
+          {actionError}
+        </p>
       )}
     </div>
   );

@@ -102,6 +102,8 @@ export default function OtpChallenge({
             onChange={setPhone}
             locale={locale}
             prefixLabel={t("guest.phonePrefix")}
+            searchLabel={t("guest.phoneCountrySearch")}
+            noResultsLabel={t("guest.phoneCountryNone")}
             placeholder="612 345 678"
             required
             disabled={loading}
