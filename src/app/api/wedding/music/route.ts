@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireSession } from "@/lib/auth-guard";
-import { MAX_MUSIC_GENRES, musicGenresOf, normalizeMusicGenres } from "@/lib/music";
+import { requireSession, tenantWhere } from "@/lib/auth-guard";
+import {
+  MAX_MUSIC_GENRES,
+  countGenreUsage,
+  musicGenresOf,
+  normalizeMusicGenres,
+  pruneMusicPrefs,
+  removedGenreKeys,
+} from "@/lib/music";
 
 const musicSchema = z.object({
   musicGenres: z.array(z.string()).max(MAX_MUSIC_GENRES),
@@ -23,9 +30,17 @@ export async function GET() {
   });
   if (!wedding) return NextResponse.json({ error: "not found" }, { status: 404 });
 
+  const guests = await prisma.guest.findMany({
+    where: tenantWhere(auth.session),
+    select: { musicPrefs: true },
+  });
+  const genres = musicGenresOf(wedding);
+
   return NextResponse.json({
-    musicGenres: musicGenresOf(wedding),
+    musicGenres: genres,
     configured: normalizeMusicGenres(wedding.musicGenres).length > 0,
+    // Picks per genre, so the editor warns before deleting an in-use genre.
+    usage: countGenreUsage(guests, genres),
   });
 }
 
@@ -53,15 +68,49 @@ export async function PATCH(req: Request) {
   }
 
   const musicGenres = normalizeMusicGenres(parsed.data.musicGenres);
-  // Scoped to the session's wedding: the id never comes from the body.
-  const updated = await prisma.wedding.update({
+  const before = await prisma.wedding.findUnique({
     where: { id: auth.session.weddingId },
-    data: { musicGenres },
     select: { musicGenres: true },
+  });
+  if (!before) return NextResponse.json({ error: "not found" }, { status: 404 });
+  const oldEffective = musicGenresOf(before);
+  const newEffective = musicGenresOf({ musicGenres });
+  const removed = removedGenreKeys(oldEffective, newEffective);
+
+  // Scoped to the session's wedding: the id never comes from the body.
+  // Genres deleted from the list are pruned from every guest's picks in the
+  // same transaction, so the Guests panel, invitations and tallies only ever
+  // show genres that still exist. Free-text "otra" picks that never matched
+  // a listed genre are untouched.
+  const { updated, guests } = await prisma.$transaction(async (tx) => {
+    const updated = await tx.wedding.update({
+      where: { id: auth.session.weddingId },
+      data: { musicGenres },
+      select: { musicGenres: true },
+    });
+    const guests =
+      removed.size > 0
+        ? await tx.guest.findMany({
+            where: tenantWhere(auth.session),
+            select: { id: true, musicPrefs: true },
+          })
+        : [];
+    for (const guest of guests) {
+      const kept = pruneMusicPrefs(guest.musicPrefs, removed);
+      if (kept.length !== guest.musicPrefs.length) {
+        await tx.guest.update({
+          where: { id: guest.id },
+          data: { musicPrefs: kept },
+        });
+        guest.musicPrefs = kept;
+      }
+    }
+    return { updated, guests };
   });
 
   return NextResponse.json({
     musicGenres: musicGenresOf(updated),
     configured: musicGenres.length > 0,
+    usage: countGenreUsage(guests, newEffective),
   });
 }

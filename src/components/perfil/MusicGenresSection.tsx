@@ -15,6 +15,8 @@ export default function MusicGenresSection({ locale }: { locale: Locale }) {
     translate(locale, key, vars);
 
   const [genres, setGenres] = useState<string[]>([]);
+  // Picks per genre from the server, so deleting an in-use genre warns first.
+  const [usage, setUsage] = useState<Record<string, number>>({});
   const [configured, setConfigured] = useState(false);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
@@ -24,9 +26,10 @@ export default function MusicGenresSection({ locale }: { locale: Locale }) {
   useEffect(() => {
     fetch("/api/wedding/music")
       .then((r) => r.json())
-      .then((data: { musicGenres: string[]; configured: boolean }) => {
+      .then((data: { musicGenres: string[]; configured: boolean; usage?: Record<string, number> }) => {
         setGenres(data.musicGenres ?? []);
         setConfigured(data.configured);
+        setUsage(data.usage ?? {});
         setLoading(false);
       })
       .catch(() => {
@@ -46,6 +49,36 @@ export default function MusicGenresSection({ locale }: { locale: Locale }) {
     setDraft("");
   }
 
+  /** Picks on a genre (case-insensitive on the stored spelling). */
+  function picksOf(genre: string): number {
+    const hit = Object.entries(usage).find(
+      ([name]) => name.toLowerCase() === genre.toLowerCase()
+    );
+    return hit ? hit[1] : 0;
+  }
+
+  function removeGenre(genre: string) {
+    const count = picksOf(genre);
+    if (
+      count > 0 &&
+      !window.confirm(t("perfil.music.removeUsedConfirm", { name: genre, count }))
+    ) {
+      return;
+    }
+    setGenres((prev) => prev.filter((x) => x !== genre));
+  }
+
+  function resetGenres() {
+    const inUse = genres.filter((g) => picksOf(g) > 0).length;
+    if (
+      inUse > 0 &&
+      !window.confirm(t("perfil.music.resetUsedConfirm", { count: inUse }))
+    ) {
+      return;
+    }
+    void save([]);
+  }
+
   async function save(next: string[] = genres) {
     setSaving(true);
     setMsg(null);
@@ -58,6 +91,7 @@ export default function MusicGenresSection({ locale }: { locale: Locale }) {
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error();
       if (data?.musicGenres) setGenres(data.musicGenres);
+      if (data?.usage) setUsage(data.usage);
       setConfigured(!!data?.configured);
       setMsg({ kind: "success", text: t("perfil.music.saved") });
     } catch {
@@ -83,7 +117,7 @@ export default function MusicGenresSection({ locale }: { locale: Locale }) {
             {g}
             <button
               type="button"
-              onClick={() => setGenres((prev) => prev.filter((x) => x !== g))}
+              onClick={() => removeGenre(g)}
               aria-label={t("perfil.music.remove", { name: g })}
               className="text-slate-400 transition hover:text-rose-600"
             >
@@ -142,7 +176,7 @@ export default function MusicGenresSection({ locale }: { locale: Locale }) {
         {configured && (
           <button
             type="button"
-            onClick={() => save([])}
+            onClick={resetGenres}
             disabled={saving}
             className="tap-min rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
           >

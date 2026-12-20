@@ -52,4 +52,15 @@ describe("music genres are per-wedding", () => {
     expect(api).toContain("auth.session.weddingId");
     expect(api).not.toMatch(/body\.weddingId/);
   });
+
+  it("warns before deleting an in-use genre and prunes it from guest picks on save", () => {
+    const section = src("components/perfil/MusicGenresSection.tsx");
+    expect(section).toContain("perfil.music.removeUsedConfirm");
+    expect(section).toContain("perfil.music.resetUsedConfirm");
+    expect(section).toContain("onClick={() => removeGenre(g)}");
+    const api = src("app/api/wedding/music/route.ts");
+    expect(api).toContain("countGenreUsage");
+    expect(api).toContain("pruneMusicPrefs");
+    expect(api).toContain("usage: countGenreUsage(guests, newEffective)");
+  });
 });

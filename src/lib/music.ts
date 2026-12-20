@@ -64,6 +64,51 @@ export function musicGenresOf(
   return configured.length > 0 ? configured : [...DEFAULT_MUSIC_GENRES];
 }
 
+/** Lowercase keys of the genres present in `before` but gone from `after`. */
+export function removedGenreKeys(before: string[], after: string[]): Set<string> {
+  const kept = new Set(after.map((g) => g.toLowerCase()));
+  return new Set(
+    before.map((g) => g.toLowerCase()).filter((k) => !kept.has(k))
+  );
+}
+
+/** A guest's picks with the removed genres stripped out. Pure. */
+export function pruneMusicPrefs(prefs: unknown, removedKeys: Set<string>): string[] {
+  if (!Array.isArray(prefs) || removedKeys.size === 0) {
+    return Array.isArray(prefs) ? prefs.filter((m) => typeof m === "string") : [];
+  }
+  return prefs.filter(
+    (m) => typeof m === "string" && !removedKeys.has(m.trim().toLowerCase())
+  );
+}
+
+/**
+ * How many guests picked each genre (keyed by the genre's own spelling in
+ * `genres`, zeros included) — drives the "already selected" warning in the
+ * profile editor. Pure.
+ */
+export function countGenreUsage(
+  guests: Array<{ musicPrefs?: string[] | null }>,
+  genres: string[]
+): Record<string, number> {
+  const usage: Record<string, number> = Object.fromEntries(
+    normalizeMusicGenres(genres).map((g) => [g, 0])
+  );
+  const byKey = new Map(Object.keys(usage).map((g) => [g.toLowerCase(), g]));
+  for (const guest of guests) {
+    const seen = new Set<string>();
+    for (const raw of guest.musicPrefs ?? []) {
+      if (typeof raw !== "string") continue;
+      const name = byKey.get(raw.trim().toLowerCase());
+      if (name && !seen.has(name)) {
+        seen.add(name);
+        usage[name] += 1;
+      }
+    }
+  }
+  return usage;
+}
+
 /** One row of the music summary. */
 export interface MusicCount {
   name: string;

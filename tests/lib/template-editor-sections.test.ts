@@ -130,4 +130,34 @@ describe("invitation preview fidelity", () => {
     // the last section would silently un-hide the whole invitation.
     expect(editor).toContain("d.sections.length === 1");
   });
+
+  it("fills the invitation editor's blank text from the selected template", () => {
+    expect(detail).toContain("fillInvitationContentFromTemplate(invitation.content, templateContent)");
+    const manager = src("components/invitations/InvitationsManager.tsx");
+    expect(manager).toContain("templateContent={detail.templateContent}");
+    const panelPage = src("app/(panel)/invitaciones/page.tsx");
+    expect(panelPage).toContain("templateContent,");
+    expect(panelPage).toContain("content: normalizeTemplateContent(content)");
+  });
+
+  it("shows each card's selected template, not the dropdown's first option", () => {
+    const manager = src("components/invitations/InvitationsManager.tsx");
+    expect(manager).toContain("value={templateOf[inv.id] ?? inv.templateId ?? \"\"}");
+    expect(manager).toContain(
+      '{(templateOf[inv.id] ?? inv.templateId ?? "") === "" && ('
+    );
+    // A card created locally keeps its template (and empty-unset option).
+    expect(manager).toContain("templateId: createdTemplateId");
+  });
+
+  it("titles the preview with the couple's real names, not the invitation title", () => {
+    expect(detail).not.toContain("content.titleA || invitation.title");
+    expect(detail).toContain("titleA: content.titleA || coupleNameA");
+    expect(detail).toContain("coupleNameA,\n      coupleNameB,");
+    const manager = src("components/invitations/InvitationsManager.tsx");
+    expect(manager).toContain("coupleNameA={coupleNameA}");
+    const panelPage = src("app/(panel)/invitaciones/page.tsx");
+    expect(panelPage).toContain("coupleNameA: true");
+    expect(panelPage).toContain("coupleNameA={wedding?.coupleNameA ?? \"\"}");
+  });
 });

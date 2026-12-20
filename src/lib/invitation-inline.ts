@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeTemplateContent } from "./invitation";
 
 /** Per-invitation text/image overrides; venue comes from the Wedding row (Profile). */
 export interface InvitationContent {
@@ -24,6 +25,36 @@ export function normalizeInvitationContent(raw: unknown): InvitationContent {
     dressCode: text("dressCode"), schedule: text("schedule"),
     directions: text("directions"), accommodation: text("accommodation"),
   };
+}
+
+/** Text keys the per-invitation editor fills from the linked template. */
+const TEMPLATE_FILL_KEYS = [
+  "message",
+  "date",
+  "time",
+  "dressCode",
+  "schedule",
+  "directions",
+  "accommodation",
+] as const;
+
+/**
+ * Effective per-invitation content for the editor: the invitation's own
+ * overrides, with any blank text field filled from the SELECTED TEMPLATE's
+ * text. Names and image are NOT filled — the real invitation takes names
+ * from the Wedding/inline titleA-titleB (template titles never render
+ * publicly) and the image is per-invitation. Pure.
+ */
+export function fillInvitationContentFromTemplate(
+  invitationRaw: unknown,
+  templateRaw: unknown
+): InvitationContent {
+  const inv = normalizeInvitationContent(invitationRaw);
+  const tpl = normalizeTemplateContent(templateRaw);
+  for (const key of TEMPLATE_FILL_KEYS) {
+    if (!inv[key].trim()) inv[key] = tpl[key];
+  }
+  return inv;
 }
 
 export const invitationContentSchema = z.object({

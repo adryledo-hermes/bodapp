@@ -7,6 +7,8 @@ import { translate, type Locale } from "@/lib/i18n";
 import { buildInvitationUrl } from "@/lib/qr";
 import { ensureInternational } from "@/lib/phone-prefix";
 import { invitationHasPhone } from "@/lib/invitations";
+import { invitationTextDiffers } from "@/lib/invitation-sync";
+import type { TemplateContent } from "@/lib/invitation";
 import InvitationDetail from "./InvitationDetail";
 
 /** A guest selectable for grouping into an invitation. */
@@ -31,6 +33,8 @@ export interface ManagerInvitation {
   templateSections?: string[];
   /** Map embed of that template (the invitation renders it too). */
   templateMapUrl?: string;
+  /** Normalized content of that template (fills the detail editor's text). */
+  templateContent?: unknown;
   /** Custom text differs from the linked template → show the notice. */
   templateTextDiffers?: boolean;
   /** The invitees, redacted exactly like the public page sees them. */
@@ -47,6 +51,8 @@ export default function InvitationsManager({
   invitations: initial,
   guests,
   venue,
+  coupleNameA,
+  coupleNameB,
   bankAccount,
   musicGenres,
   slug,
@@ -57,6 +63,9 @@ export default function InvitationsManager({
   invitations: ManagerInvitation[];
   guests: InviteeOption[];
   venue: string;
+  /** The couple's names as the real invitation prints them (preview title). */
+  coupleNameA: string;
+  coupleNameB: string;
   /** Couple's IBAN, rendered in the preview when the bank section is on. */
   bankAccount: string;
   /** The couple's genre list, so the preview offers the same chips. */
@@ -65,7 +74,7 @@ export default function InvitationsManager({
   baseUrl: string;
   locale: Locale;
   /** Named templates the couple can assign per invitation. */
-  templates: Array<{ id: string; name: string; version: number }>;
+  templates: Array<{ id: string; name: string; version: number; content?: unknown }>;
 }) {
   const router = useRouter();
   const [invitations, setInvitations] = useState(initial);
@@ -99,6 +108,31 @@ export default function InvitationsManager({
       return;
     }
     setTemplateOf((prev) => ({ ...prev, [invitationId]: templateId }));
+    // Keep the card's row pointed at the newly selected template (sections,
+    // map, and the text the detail editor fills from), and recompute the
+    // differs flag locally — router.refresh alone does not reseed state.
+    const tpl = templates.find((item) => item.id === templateId)?.content;
+    const tplNorm = tpl as TemplateContent | undefined;
+    setInvitations((prev) =>
+      prev.map((inv) =>
+        inv.id === invitationId
+          ? {
+              ...inv,
+              templateId,
+              templateContent: tpl,
+              templateSections: tplNorm?.sections ?? [],
+              templateMapUrl: tplNorm?.mapUrl ?? "",
+            }
+          : inv
+      )
+    );
+    setDiffersOf((prev) => ({
+      ...prev,
+      [invitationId]: invitationTextDiffers(
+        invitations.find((i) => i.id === invitationId)?.content,
+        tpl
+      ),
+    }));
     // Text is untouched; refresh recomputes whether it still matches.
     router.refresh();
   }
@@ -186,8 +220,15 @@ export default function InvitationsManager({
       setTitle("");
       setSelected(new Set());
       setShowForm(false);
+      const createdTemplateId =
+        (data.invitation.templateId as string | undefined) ?? newTemplateId ?? null;
+      const createdTpl = templates.find((item) => item.id === createdTemplateId)
+        ?.content as TemplateContent | undefined;
+      if (createdTemplateId) {
+        setTemplateOf((prev) => ({ ...prev, [data.invitation.id]: createdTemplateId }));
+      }
       setInvitations((prev) => [
-        { id: data.invitation.id, title: data.invitation.title, content: data.invitation.content, guests: data.invitation.guests.map((g: Record<string, unknown>) => ({
+        { id: data.invitation.id, title: data.invitation.title, content: data.invitation.content, sent: false, templateId: createdTemplateId, templateContent: createdTpl, templateSections: createdTpl?.sections ?? [], templateMapUrl: createdTpl?.mapUrl ?? "", guests: data.invitation.guests.map((g: Record<string, unknown>) => ({
           id: g.id as string,
           fullName: g.fullName as string,
           alias: (g.alias as string | null) ?? null,
@@ -403,11 +444,11 @@ export default function InvitationsManager({
               <label className="mt-3 flex items-center justify-between gap-2 text-xs text-slate-500">
                 <span>{t("invman.templateLabel")}</span>
                 <select
-                  value={templateOf[inv.id] ?? ""}
+                  value={templateOf[inv.id] ?? inv.templateId ?? ""}
                   onChange={(e) => changeTemplate(inv.id, e.target.value)}
                   className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
                 >
-                  {templateOf[inv.id] === null && (
+                  {(templateOf[inv.id] ?? inv.templateId ?? "") === "" && (
                     <option value="">{t("invman.templateUnset")}</option>
                   )}
                   {templates.map((item) => (
@@ -501,11 +542,14 @@ export default function InvitationsManager({
         <InvitationDetail
           invitation={detail}
           venue={venue}
+          coupleNameA={coupleNameA}
+          coupleNameB={coupleNameB}
           slug={slug}
           baseUrl={baseUrl}
           locale={locale}
           templateSections={detail.templateSections ?? []}
           templateMapUrl={detail.templateMapUrl ?? ""}
+          templateContent={detail.templateContent}
           bankAccount={bankAccount}
           musicGenres={musicGenres}
           templateTextDiffers={detail.templateTextDiffers ?? false}
