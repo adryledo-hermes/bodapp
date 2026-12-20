@@ -56,7 +56,7 @@ body {
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(24px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -64,57 +64,14 @@ body {
   }
 }
 
-/* Gentle idle pulse on the wax seal so guests notice it's tappable. */
-@keyframes sealPulse {
-  0%, 100% {
-    transform: scale(1);
-    box-shadow: 0 6px 18px rgba(93, 79, 63, 0.35);
-  }
-  50% {
-    transform: scale(1.06);
-    box-shadow: 0 10px 26px rgba(93, 79, 63, 0.45);
-  }
-}
-
-.animate-seal-pulse {
-  animation: sealPulse 2.4s ease-in-out infinite;
-}
-
 .animate-fadeInUp {
-  animation: fadeInUp 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: fadeInUp 0.5s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* ---- Envelope intro: wax-seal crack fragments ---- */
-/* Elements carry --tx/--ty/--r custom props; base opacity 0, animation fills. */
-@keyframes fly {
-  0% {
-    opacity: 1;
-    transform: translate(-50%, -50%) scale(1) rotate(0deg);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty)))
-      scale(0.4) rotate(var(--r));
-  }
-}
-
-/* ---- Envelope intro: golden sparks before the invitation reveal ---- */
-/* Elements carry --a (angle) / --d (distance) / --s (scale). */
-@keyframes sparkFly {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.2);
-  }
-  15% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-    transform: translate(
-        calc(-50% + cos(var(--a)) * var(--d) * 1.15),
-        calc(-50% + sin(var(--a)) * var(--d) * 1.15)
-      )
-      scale(var(--s));
+/* The reveal is a short fade only — no travel — for reduced-motion guests. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fadeInUp {
+    animation-duration: 0.01ms;
   }
 }
 
