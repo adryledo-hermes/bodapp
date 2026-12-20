@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   WEDDING_COLOR_SUGGESTIONS,
   formatRgb,
@@ -10,6 +10,8 @@ import {
   parseRgb,
   rgbToHex,
   rgbToHsv,
+  withHsvChannel,
+  type Hsv,
 } from "@/lib/color";
 
 type Props = {
@@ -30,10 +32,17 @@ type Props = {
  * Colour control with its own panel, instead of the native colour input: the browser picker's hue/saturation/value sliders do not
  * reliably open on a colour that was set programmatically (they come up at
  * the left / black), so the panel below owns the state. Every control here —
- * suggestion swatches, HSV sliders, hex and RGB fields — is DERIVED from the
- * stored hex on each render, never seeded once into state, so the sliders
+ * suggestion swatches, HSV sliders, hex and RGB fields — starts from the
+ * stored hex, never from a value seeded once into state, so the sliders
  * always sit on the chosen colour (including after a template switch, a
  * suggestion click, or a hex edit) instead of starting at zero.
+ *
+ * One deliberate exception while SLIDING: the slider working state below.
+ * Re-deriving all three channels from the hex after every slider move is
+ * lossy (byte rounding drifts untouched channels; grey/black lose the hue),
+ * so a drag keeps the other two channels exactly as set and only changes
+ * the one being moved. The override is dropped as soon as the colour
+ * changes from anywhere else (suggestion, hex/RGB field, template switch).
  *
  * The panel is closed by default; the swatch in the main row shows the
  * current colour exactly like before.
@@ -52,7 +61,21 @@ export default function ColorField({
 }: Props) {
   const hex = normalizeHex(value) ?? "#000000";
   const rgb = hexToRgb(hex) ?? { r: 0, g: 0, b: 0 };
-  const hsv = rgbToHsv(rgb);
+  const derivedHsv = rgbToHsv(rgb);
+
+  // Slider working state: while the user drags, untouched channels stay
+  // exactly as set instead of being re-derived from the rounded hex.
+  // `ownHexRef` remembers the hex our own slider moves produced, so an
+  // external colour change (suggestion / hex / RGB / template switch) is
+  // recognised and drops the override back to the derived values.
+  const [hsvOverride, setHsvOverride] = useState<Hsv | null>(null);
+  const ownHexRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (hsvOverride !== null && hex !== ownHexRef.current) {
+      setHsvOverride(null);
+    }
+  }, [hex, hsvOverride]);
+  const hsv = hsvOverride ?? derivedHsv;
 
   const [open, setOpen] = useState(false);
   const [hexText, setHexText] = useState(hex);
@@ -100,8 +123,13 @@ export default function ColorField({
     else setRgbText(formatRgb(rgb));
   };
 
-  const setHsv = (partial: Partial<typeof hsv>) => {
-    onChange(hsvToHex(partial.h ?? hsv.h, partial.s ?? hsv.s, partial.v ?? hsv.v));
+  const setHsv = (partial: Partial<Hsv>) => {
+    // Only the moved channel changes; the other two carry over exactly.
+    const next = withHsvChannel(hsv, partial);
+    const nextHex = hsvToHex(next.h, next.s, next.v);
+    ownHexRef.current = nextHex;
+    setHsvOverride(next);
+    onChange(nextHex);
   };
 
   const fieldCls =

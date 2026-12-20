@@ -9,6 +9,7 @@ import {
   parseRgb,
   rgbToHex,
   rgbToHsv,
+  withHsvChannel,
 } from "@/lib/color";
 
 describe("normalizeHex", () => {
@@ -118,6 +119,39 @@ describe("rgbToHsv / hsvToRgb", () => {
       r: 0,
       g: 0,
       b: 0,
+    });
+  });
+});
+
+describe("withHsvChannel", () => {
+  const base = { h: 210, s: 40, v: 60 };
+
+  it("replaces only the moved channel, untouched ones exact", () => {
+    expect(withHsvChannel(base, { h: 90 })).toEqual({ h: 90, s: 40, v: 60 });
+    expect(withHsvChannel(base, { s: 10 })).toEqual({ h: 210, s: 10, v: 60 });
+    expect(withHsvChannel(base, { v: 95 })).toEqual({ h: 210, s: 40, v: 95 });
+  });
+
+  it("preserves hue through grey/black, which the hex round-trip destroys", () => {
+    // The old slider path re-derived HSV from hex after every move:
+    // saturation 0 (grey) and value 0 (black) both report hue 0.
+    expect(rgbToHsv(hsvToRgb(210, 0, 60)).h).toBe(0);
+    expect(rgbToHsv(hsvToRgb(210, 40, 0)).h).toBe(0);
+    // The channel-preserving path keeps it.
+    expect(withHsvChannel(base, { s: 0 })).toEqual({ h: 210, s: 0, v: 60 });
+    expect(withHsvChannel(base, { v: 0 })).toEqual({ h: 210, s: 40, v: 0 });
+    // …and bringing saturation back restores the same hue, not red.
+    const grey = withHsvChannel(base, { s: 0 });
+    expect(withHsvChannel(grey, { s: 40 })).toEqual(base);
+  });
+
+  it("wraps hue and clamps the percents", () => {
+    expect(withHsvChannel(base, { h: 360 })).toEqual({ h: 0, s: 40, v: 60 });
+    expect(withHsvChannel(base, { h: -30 })).toEqual({ h: 330, s: 40, v: 60 });
+    expect(withHsvChannel(base, { s: 140, v: -5 })).toEqual({
+      h: 210,
+      s: 100,
+      v: 0,
     });
   });
 });

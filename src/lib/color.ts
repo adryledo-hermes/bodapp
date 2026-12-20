@@ -133,6 +133,23 @@ export function hsvToHex(h: number, s: number, v: number): string {
 }
 
 /**
+ * HSV with ONE channel replaced, the other two carried over exactly.
+ *
+ * Slider edits must go through this instead of re-deriving every channel
+ * from the resulting hex: hex->rgb->hsv is lossy, so a hue drag would
+ * otherwise drift saturation/value by rounding, and dragging saturation
+ * to 0 (grey) or value to 0 (black) would destroy the hue entirely.
+ */
+export function withHsvChannel(current: Hsv, partial: Partial<Hsv>): Hsv {
+  const hue = partial.h ?? current.h;
+  return {
+    h: Math.round(((Number.isFinite(hue) ? hue : 0) % 360 + 360) % 360) % 360,
+    s: clampPercent(partial.s ?? current.s),
+    v: clampPercent(partial.v ?? current.v),
+  };
+}
+
+/**
  * Curated wedding palette: muted, desaturated tones that sit well on ivory
  * paper and as button/heading colours — dusty rose, sage, eucalyptus,
  * champagne, clay, dusty blue, wine, mauve, olive and soft lights for
