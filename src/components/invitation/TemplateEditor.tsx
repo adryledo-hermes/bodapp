@@ -50,6 +50,8 @@ interface DraftState {
   dressCode: string;
   primary: string;
   accent: string;
+  background: string;
+  text: string;
   bankAccount: string;
   bankHelp: string;
   imageUrl: string | null;
@@ -68,6 +70,8 @@ function toDraft(content: TemplateContent, bankAccount: string): DraftState {
     dressCode: content.dressCode ?? "",
     primary: content.colors?.primary ?? DEFAULT_TEMPLATE.colors.primary,
     accent: content.colors?.accent ?? DEFAULT_TEMPLATE.colors.accent,
+    background: content.colors?.background ?? DEFAULT_TEMPLATE.colors.background,
+    text: content.colors?.text ?? DEFAULT_TEMPLATE.colors.text,
     bankAccount: bankAccount ?? "",
     bankHelp: content.bankHelp ?? "",
     imageUrl: content.imageUrl ?? null,
@@ -269,7 +273,7 @@ export default function TemplateEditor({
       ...DEFAULT_TEMPLATE,
       ...draft,
       sections: draft.sections,
-      colors: { primary: draft.primary, accent: draft.accent },
+      colors: { primary: draft.primary, accent: draft.accent, background: draft.background, text: draft.text },
       venue: initialVenue || DEFAULT_TEMPLATE.venue,
       titleA: initialCoupleNameA,
       titleB: initialCoupleNameB,
@@ -328,7 +332,7 @@ export default function TemplateEditor({
             accommodation: draft.accommodation,
             bankHelp: draft.bankHelp,
             sections: draft.sections,
-            colors: { primary: draft.primary, accent: draft.accent },
+            colors: { primary: draft.primary, accent: draft.accent, background: draft.background, text: draft.text },
             imageUrl: draft.imageUrl,
           },
           bankAccount: draft.bankAccount,
@@ -610,7 +614,45 @@ export default function TemplateEditor({
                 saveColorLabel={t("tpl.saveColorLabel")}
                 colorSavedLabel={t("tpl.colorSavedLabel")}
                 removeSavedColorLabel={t("tpl.removeSavedColorLabel")}
+              />              <ColorField
+                label={t("tpl.backgroundLabel")}
+                value={draft.background}
+                onChange={(hex) => set("background", hex)}
+                hexLabel={t("tpl.hexLabel")}
+                rgbLabel={t("tpl.rgbLabel")}
+                suggestionsLabel={t("tpl.colorSuggestions")}
+                customLabel={t("tpl.colorCustom")}
+                hueLabel={t("tpl.hueLabel")}
+                saturationLabel={t("tpl.saturationLabel")}
+                valueLabel={t("tpl.valueLabel")}
+                savedColors={savedColors}
+                onSaveColor={saveCustomColor}
+                onRemoveSavedColor={removeSavedColor}
+                savedColorsLabel={t("tpl.savedColorsLabel")}
+                saveColorLabel={t("tpl.saveColorLabel")}
+                colorSavedLabel={t("tpl.colorSavedLabel")}
+                removeSavedColorLabel={t("tpl.removeSavedColorLabel")}
               />
+              <ColorField
+                label={t("tpl.textLabel")}
+                value={draft.text}
+                onChange={(hex) => set("text", hex)}
+                hexLabel={t("tpl.hexLabel")}
+                rgbLabel={t("tpl.rgbLabel")}
+                suggestionsLabel={t("tpl.colorSuggestions")}
+                customLabel={t("tpl.colorCustom")}
+                hueLabel={t("tpl.hueLabel")}
+                saturationLabel={t("tpl.saturationLabel")}
+                valueLabel={t("tpl.valueLabel")}
+                savedColors={savedColors}
+                onSaveColor={saveCustomColor}
+                onRemoveSavedColor={removeSavedColor}
+                savedColorsLabel={t("tpl.savedColorsLabel")}
+                saveColorLabel={t("tpl.saveColorLabel")}
+                colorSavedLabel={t("tpl.colorSavedLabel")}
+                removeSavedColorLabel={t("tpl.removeSavedColorLabel")}
+              />
+
             </div>
           </div>
 

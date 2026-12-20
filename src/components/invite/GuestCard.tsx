@@ -10,6 +10,8 @@ interface GuestCardProps {
   g: InvitationView["invitees"][number];
   draft: GuestDraft;
   primary: string;
+  /** Text colour on the primary buttons. */
+  accent: string;
   isExpanded: boolean;
   onToggle: (id: string) => void;
   onStatusChange: (id: string, status: RsvpStatus) => void;
@@ -25,6 +27,7 @@ export default function GuestCard({
   g,
   draft,
   primary,
+  accent,
   isExpanded,
   onToggle,
   onStatusChange,
@@ -51,7 +54,7 @@ export default function GuestCard({
       >
         <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
           <div className="min-w-0 sm:flex-1">
-            <p className="text-sm font-semibold text-slate-900 break-words">
+            <p className="text-sm font-semibold break-words">
               {g.fullName}
               {isChild && (
                 <span className="ml-1.5 inline-block rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 leading-tight">
@@ -60,7 +63,7 @@ export default function GuestCard({
               )}
             </p>
             {draft.rsvpStatus !== "pending" && (
-              <p className="mt-0.5 text-[11px] text-slate-500">
+              <p className="mt-0.5 text-[11px]">
                 {t("inv.currentResponse")}{" "}
                 <span className="font-medium">
                   {t(
@@ -81,10 +84,10 @@ export default function GuestCard({
               onClick={() => setStatus("confirmed")}
               className={`${btnBase} ${
                 draft.rsvpStatus === "confirmed"
-                  ? "border-transparent text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  ? "border-transparent"
+                  : "border-slate-200 bg-white hover:bg-slate-50"
               }`}
-              style={draft.rsvpStatus === "confirmed" ? { backgroundColor: primary } : undefined}
+              style={draft.rsvpStatus === "confirmed" ? { backgroundColor: primary, color: accent } : undefined}
             >
               {t("inv.optConfirmed")}
             </button>
@@ -94,13 +97,13 @@ export default function GuestCard({
               className={`${btnBase} ${
                 draft.rsvpStatus === "declined"
                   ? "border-transparent bg-red-500 text-white"
-                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  : "border-slate-200 bg-white hover:bg-slate-50"
               }`}
             >
               {t("inv.optDeclined")}
             </button>
             <svg
-              className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+              className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
                 isExpanded ? "rotate-180" : ""
               }`}
               viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}
@@ -120,7 +123,7 @@ export default function GuestCard({
           <div className="border-t border-slate-100 px-4 py-3 space-y-3">
             {/* Allergies */}
             <fieldset>
-              <legend className="mb-1.5 text-[11px] font-medium text-slate-600">
+              <legend className="mb-1.5 text-[11px] font-medium">
                 {t("inv.allergiesLabel")}
               </legend>
               <div className="flex flex-wrap gap-1.5">
@@ -140,7 +143,7 @@ export default function GuestCard({
                       className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
                         active
                           ? "border-indigo-400 bg-indigo-50 text-indigo-700 shadow-sm"
-                          : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50"
+                          : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
                       }`}
                     >
                       {opt}
@@ -160,7 +163,7 @@ export default function GuestCard({
             {/* Music — only for adults */}
             {!isChild && (
               <fieldset>
-                <legend className="mb-1.5 text-[11px] font-medium text-slate-600">
+                <legend className="mb-1.5 text-[11px] font-medium">
                   {t("inv.musicLabel")}
                 </legend>
                 <div className="flex flex-wrap gap-1">
@@ -180,7 +183,7 @@ export default function GuestCard({
                         className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
                           active
                             ? "border-indigo-400 bg-indigo-50 text-indigo-700 shadow-sm"
-                            : "border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:bg-slate-50"
+                            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
                         }`}
                       >
                         {opt}
@@ -196,7 +199,7 @@ export default function GuestCard({
                   className="mt-2 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-indigo-400 focus:outline-none"
                 />
                 <label className="mt-2 block">
-                  <span className="mb-1 block text-[11px] font-medium text-slate-600">
+                  <span className="mb-1 block text-[11px] font-medium">
                     {t("guest.favoriteSong")}
                   </span>
                   <input
@@ -220,10 +223,10 @@ export default function GuestCard({
                     onClick={() => onUpdate(g.id, { bringsPlusOne: true })}
                     className={`${btnBase} ${
                       draft.bringsPlusOne
-                        ? "border-transparent text-white"
-                        : "border-slate-200 bg-white text-slate-500"
+                        ? "border-transparent"
+                        : "border-slate-200 bg-white"
                     }`}
-                    style={draft.bringsPlusOne ? { backgroundColor: primary } : undefined}
+                    style={draft.bringsPlusOne ? { backgroundColor: primary, color: accent } : undefined}
                   >
                     {t("inv.plusOneBring")}
                   </button>
@@ -233,7 +236,7 @@ export default function GuestCard({
                     className={`${btnBase} ${
                       !draft.bringsPlusOne
                         ? "border-transparent bg-red-500 text-white"
-                        : "border-slate-200 bg-white text-slate-500"
+                        : "border-slate-200 bg-white"
                     }`}
                   >
                     {t("inv.plusOneNoBring")}
@@ -242,7 +245,7 @@ export default function GuestCard({
 
                 {draft.bringsPlusOne && (
                   <div className="mt-2">
-                    <label className="mb-1 text-[11px] font-medium text-slate-600 block">
+                    <label className="mb-1 text-[11px] font-medium block">
                       {t("inv.yourPlusOne")}
                     </label>
                     <input
@@ -260,10 +263,10 @@ export default function GuestCard({
             {/* Accommodation — asked for every guest, hidden when declined or disabled */}
             {!declined && showAccommodation && (
               <fieldset>
-                <legend className="mb-1.5 text-[11px] font-medium text-slate-600">
+                <legend className="mb-1.5 text-[11px] font-medium">
                   {t("inv.accommodationQuestion")}
                 </legend>
-                <p className="mb-2 text-[11px] text-slate-400">
+                <p className="mb-2 text-[11px]">
                   {t("inv.accommodationHint")}
                 </p>
                 <div className="flex items-center gap-2">
@@ -272,10 +275,10 @@ export default function GuestCard({
                     onClick={() => onUpdate(g.id, { needsAccommodation: true })}
                     className={`${btnBase} ${
                       draft.needsAccommodation === true
-                        ? "border-transparent text-white"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        ? "border-transparent"
+                        : "border-slate-200 bg-white hover:bg-slate-50"
                     }`}
-                    style={draft.needsAccommodation === true ? { backgroundColor: primary } : undefined}
+                    style={draft.needsAccommodation === true ? { backgroundColor: primary, color: accent } : undefined}
                   >
                     {t("inv.accommodationYes")}
                   </button>
@@ -285,7 +288,7 @@ export default function GuestCard({
                     className={`${btnBase} ${
                       draft.needsAccommodation === false
                         ? "border-transparent bg-red-500 text-white"
-                        : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                        : "border-slate-200 bg-white hover:bg-slate-50"
                     }`}
                   >
                     {t("inv.accommodationNo")}

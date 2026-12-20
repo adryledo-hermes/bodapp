@@ -100,4 +100,12 @@ describe("envelope opening: template colour integration", () => {
     expect(page).toContain("<InvitationSheet");
     expect(file("src/lib/color.ts")).toContain("export function envelopePaletteFor");
   });
+
+  it("prints the couple initials and wedding date on the envelope front, in the accent", () => {
+    expect(page).toContain("envelopeDate={cardDate}");
+    expect(intro).toContain("envelopeDate?: string");
+    expect(intro).toContain("{coupleInitials}");
+    expect(intro).toContain("{envelopeDate}");
+    expect(intro).toContain("style={{ color: accent }}");
+  });
 });

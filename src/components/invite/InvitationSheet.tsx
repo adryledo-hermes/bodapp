@@ -18,11 +18,14 @@ import {
 import { ALLERGY_OPTIONS } from "@/lib/guests";
 import type { InvitationView } from "@/lib/invitation-public";
 import { translate, type Locale } from "@/lib/i18n";
+import { mixHex, withAlpha } from "@/lib/color";
 import GuestCard from "./GuestCard";
 import { initDraft, type GuestDraft } from "./guest-draft";
 
 const FALLBACK_PRIMARY = "#B76E79";
 const FALLBACK_ACCENT = "#F7E7CE";
+const FALLBACK_BACKGROUND = "#FCFAF6";
+const FALLBACK_TEXT = "#403B36";
 
 /** Why a section body is null: switched off, or switched on but empty. */
 export type SectionState = "shown" | "hidden" | "empty";
@@ -64,6 +67,16 @@ export default function InvitationSheet({
   const accent = isValidHexColor(content.colors.accent)
     ? content.colors.accent
     : FALLBACK_ACCENT;
+  // The four colour roles: primary (buttons/header/envelope), accent (text
+  // on the primary), background (the invitation), text (everything else).
+  const background = isValidHexColor(content.colors.background)
+    ? content.colors.background
+    : FALLBACK_BACKGROUND;
+  const mainText = isValidHexColor(content.colors.text)
+    ? content.colors.text
+    : FALLBACK_TEXT;
+  // Section cards sit a whisper deeper than the invitation background.
+  const cardBg = mixHex(background, mainText, 0.94);
 
   const [drafts, setDrafts] = useState<Record<string, GuestDraft>>(() => {
     const map: Record<string, GuestDraft> = {};
@@ -188,7 +201,7 @@ export default function InvitationSheet({
   const detail = (label: string, value: string, serif?: boolean) =>
     value ? (
       <p className="text-sm">
-        <span className="font-semibold text-slate-500">{label}: </span>
+        <span className="font-semibold" style={{ color: withAlpha(mainText, 0.65) }}>{label}: </span>
         {serif ? <span className="inv-serif text-base">{value}</span> : value}
       </p>
     ) : null;
@@ -206,25 +219,25 @@ export default function InvitationSheet({
   const hasDetails = !!detailsNode || !!dressNode;
 
   const directionsNode = content.directions ? (
-    <section className="min-w-0 rounded-2xl bg-[#F3EFE8] p-5 text-center">
+    <section className="min-w-0 rounded-2xl p-5 text-center" style={{ backgroundColor: cardBg }}>
       <h2 className="inv-serif text-xl italic font-normal">{t("inv.directionsTitle")}</h2>
-      <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-[#5D554D]">
+      <p className="mt-2 whitespace-pre-line break-words text-sm leading-6">
         {content.directions}
       </p>
     </section>
   ) : null;
 
   const accommodationNode = content.accommodation ? (
-    <section className="min-w-0 rounded-2xl bg-[#F3EFE8] p-5 text-center">
+    <section className="min-w-0 rounded-2xl p-5 text-center" style={{ backgroundColor: cardBg }}>
       <h2 className="inv-serif text-xl italic font-normal">{t("inv.accommodationTitle")}</h2>
-      <p className="mt-2 whitespace-pre-line break-words text-sm leading-6 text-[#5D554D]">
+      <p className="mt-2 whitespace-pre-line break-words text-sm leading-6">
         {content.accommodation}
       </p>
     </section>
   ) : null;
 
   const mapNode = content.mapUrl ? (
-    <div className="overflow-hidden rounded-2xl border border-[#D8D1C7] bg-[#FCFAF6]">
+    <div className="overflow-hidden rounded-2xl border border-[#D8D1C7]" style={{ backgroundColor: background }}>
       <iframe
         src={content.mapUrl}
         title={t("inv.mapTitle")}
@@ -248,8 +261,8 @@ export default function InvitationSheet({
 
   return (
     <div
-      className="overflow-hidden rounded-[2rem] border border-[#D8D1C7] bg-[#FCFAF6] shadow-[0_18px_60px_rgba(93,79,63,0.12)]"
-      style={{ borderColor: `${primary}55` }}
+      className="overflow-hidden rounded-[2rem] border border-[#D8D1C7] shadow-[0_18px_60px_rgba(93,79,63,0.12)]"
+      style={{ borderColor: `${primary}55`, backgroundColor: background, color: mainText }}
     >
       {view.inline.imageUrl && (
         // eslint-disable-next-line @next/next/no-img-element
@@ -260,14 +273,14 @@ export default function InvitationSheet({
         />
       )}
 
-      <div className="relative px-6 py-12 text-center sm:px-10" style={{ backgroundColor: `${accent}66` }}>
-        <p className="text-[10px] uppercase tracking-[0.36em] text-[#7A6A5A]">{t("inv.invitation")}</p>
-        <div className="mx-auto mt-5 h-px w-14" style={{ backgroundColor: primary }} />
-        <h1 className="inv-serif mt-5 text-4xl font-normal italic tracking-wide text-[#403B36] sm:text-5xl">
+      <div className="relative px-6 py-12 text-center sm:px-10" style={{ backgroundColor: primary, color: accent }}>
+        <p className="text-[10px] uppercase tracking-[0.36em]">{t("inv.invitation")}</p>
+        <div className="mx-auto mt-5 h-px w-14" style={{ backgroundColor: accent }} />
+        <h1 className="inv-serif mt-5 text-4xl font-normal italic tracking-wide sm:text-5xl">
           {coupleTitle}
         </h1>
         {invitees.length > 0 && (
-          <p className="mt-5 text-xs uppercase tracking-[0.18em] text-[#8B8176]">
+          <p className="mt-5 text-xs uppercase tracking-[0.18em]" style={{ color: withAlpha(accent, 0.8) }}>
             {t("inv.forLabel")} {invitees.map((g) => g.fullName).join(", ")}
           </p>
         )}
@@ -277,7 +290,7 @@ export default function InvitationSheet({
         {sec(
           "message",
           content.message ? (
-            <p className="inv-serif mx-auto max-w-xl text-center text-xl italic leading-relaxed text-[#5D554D]">
+            <p className="inv-serif mx-auto max-w-xl text-center text-xl italic leading-relaxed">
               {content.message}
             </p>
           ) : null
@@ -287,8 +300,8 @@ export default function InvitationSheet({
           "countdown",
           countdown ? (
             <section className="border-y border-[#D8D1C7] py-5 text-center" aria-label={t("inv.countdown")}>
-              <p className="text-[10px] uppercase tracking-[0.28em] text-[#8B8176]">{t("inv.countdown")}</p>
-              <div className="mt-3 flex justify-center gap-6 text-[#7A6A5A]">
+              <p className="text-[10px] uppercase tracking-[0.28em]" style={{ color: withAlpha(mainText, 0.6) }}>{t("inv.countdown")}</p>
+              <div className="mt-3 flex justify-center gap-6">
                 <div>
                   <strong className="inv-serif block text-3xl font-normal">{countdown.days}</strong>
                   <span className="text-[10px] uppercase tracking-wider">{t("inv.days")}</span>
@@ -313,7 +326,7 @@ export default function InvitationSheet({
               {sec("dressCode", dressNode)}
             </>
           ) : (
-            <div className="grid gap-3 rounded-2xl bg-[#F3EFE8] p-5 text-center sm:grid-cols-2">
+            <div className="grid gap-3 rounded-2xl p-5 text-center sm:grid-cols-2" style={{ backgroundColor: cardBg }}>
               {sec("details", detailsNode)}
               {sec("dressCode", dressNode)}
             </div>
@@ -323,10 +336,10 @@ export default function InvitationSheet({
           "schedule",
           content.schedule ? (
             <section className="border-t border-[#D8D1C7] pt-6">
-              <h2 className="inv-serif text-center text-2xl italic font-normal text-[#403B36]">
+              <h2 className="inv-serif text-center text-2xl italic font-normal">
                 {t("inv.scheduleTitle")}
               </h2>
-              <p className="mt-3 whitespace-pre-line text-center text-sm leading-7 text-[#5D554D]">
+              <p className="mt-3 whitespace-pre-line text-center text-sm leading-7">
                 {content.schedule}
               </p>
             </section>
@@ -353,9 +366,9 @@ export default function InvitationSheet({
           "bank",
           bankAccount ? (
             <div className="rounded-2xl border border-slate-200 p-5">
-              <p className="text-sm font-semibold text-slate-900">{t("inv.bankTransfer")}</p>
-              <p className="mt-2 font-mono text-sm tracking-wide text-slate-700">{bankAccount}</p>
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="text-sm font-semibold">{t("inv.bankTransfer")}</p>
+              <p className="mt-2 font-mono text-sm tracking-wide">{bankAccount}</p>
+              <p className="mt-2 text-xs" style={{ color: withAlpha(mainText, 0.65) }}>
                 {content.bankHelp?.trim() ? content.bankHelp : t("inv.bankHelp")}
               </p>
             </div>
@@ -368,11 +381,11 @@ export default function InvitationSheet({
             id="rsvp-section"
             className="scroll-mt-4 space-y-5"
           >
-            <h2 className="text-lg font-semibold text-slate-900">{t("inv.confirmTitle")}</h2>
+            <h2 className="text-lg font-semibold">{t("inv.confirmTitle")}</h2>
 
             {adults.length > 0 && (
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider" style={{ color: withAlpha(mainText, 0.55) }}>
                   {t("inv.adultsSection")}
                 </p>
                 <div className="space-y-2">
@@ -386,6 +399,7 @@ export default function InvitationSheet({
                         g={g}
                         draft={drafts[g.id] ?? initDraft(g, genres)}
                         primary={primary}
+                        accent={accent}
                         isExpanded={expandedGuests.has(g.id)}
                         onToggle={toggleExpand}
                         onStatusChange={setStatusAndExpand}
@@ -402,7 +416,7 @@ export default function InvitationSheet({
 
             {children.length > 0 && (
               <div>
-                <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
+                <p className="mb-2 text-xs font-semibold uppercase tracking-wider" style={{ color: withAlpha(mainText, 0.55) }}>
                   {t("inv.childrenSection")}
                 </p>
                 <div className="space-y-2">
@@ -416,6 +430,7 @@ export default function InvitationSheet({
                         g={g}
                         draft={drafts[g.id] ?? initDraft(g, genres)}
                         primary={primary}
+                        accent={accent}
                         isExpanded={expandedGuests.has(g.id)}
                         onToggle={toggleExpand}
                         onStatusChange={setStatusAndExpand}
@@ -456,10 +471,10 @@ export default function InvitationSheet({
               type={onSubmit ? "submit" : "button"}
               disabled={submitting}
               aria-disabled={hasPending || submitting}
-              className={`tap-min w-full rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 ${
+              className={`tap-min w-full rounded-xl py-3 text-sm font-semibold transition hover:opacity-90 disabled:opacity-50 ${
                 hasPending ? "cursor-not-allowed opacity-50" : ""
               }`}
-              style={{ backgroundColor: primary }}
+              style={{ backgroundColor: primary, color: accent }}
             >
               {submitting ? t("inv.saving") : t("inv.saveResponse")}
             </button>

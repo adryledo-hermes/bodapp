@@ -47,10 +47,10 @@ describe("saved custom colours: editor + picker wiring", () => {
     expect(editor).toContain("normalizeSavedColors(initialSavedColors)");
   });
 
-  it("shares one palette with both colour fields", () => {
-    expect(editor.match(/savedColors=\{savedColors\}/g)).toHaveLength(2);
-    expect(editor.match(/onSaveColor=\{saveCustomColor\}/g)).toHaveLength(2);
-    expect(editor.match(/onRemoveSavedColor=\{removeSavedColor\}/g)).toHaveLength(2);
+  it("shares one palette with all four colour fields", () => {
+    expect(editor.match(/savedColors=\{savedColors\}/g)).toHaveLength(4);
+    expect(editor.match(/onSaveColor=\{saveCustomColor\}/g)).toHaveLength(4);
+    expect(editor.match(/onRemoveSavedColor=\{removeSavedColor\}/g)).toHaveLength(4);
   });
 
   it("offers saved swatches (click applies, × removes) above the suggestions", () => {

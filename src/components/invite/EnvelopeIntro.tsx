@@ -7,10 +7,10 @@ import { translate, type Locale } from "@/lib/i18n";
 /**
  * EnvelopeIntro — a sealed wedding envelope the guest opens by tapping the
  * wax seal. Colours derive from the active template (see
- * `envelopePaletteFor` in lib/color.ts): paper is a pale tint of the
- * template primary, the liner/card lean on the accent, and the wax is the
- * primary deepened until it stands apart from the paper. Nothing here is a
- * fixed palette, so restyling the template restyles the envelope.
+ * `envelopePaletteFor` in lib/color.ts): the envelope is the template
+ * primary, and the wax seal plus the initials + date printed on the pocket
+ * front are the accent. Nothing here is a fixed palette, so restyling the
+ * template restyles the envelope.
  *
  * Flat z-index stacking (no preserve-3d): back z1 · card z2 · pocket z3 ·
  * flap z4→z1 (swapped as it passes edge-on) · seal z5. The scene aspect is
@@ -36,6 +36,8 @@ interface EnvelopeIntroProps {
   coupleTitle: string;
   /** Optional short date line for the card (e.g. "12 · septiembre · 2026"). */
   cardDate?: string;
+  /** The wedding date printed on the envelope pocket, under the initials. */
+  envelopeDate?: string;
   locale: Locale;
   /** Rendered once the envelope sequence completes. */
   children: React.ReactNode;
@@ -65,6 +67,7 @@ export default function EnvelopeIntro({
   accent,
   coupleTitle,
   cardDate,
+  envelopeDate,
   locale,
   children,
 }: EnvelopeIntroProps) {
@@ -338,6 +341,27 @@ export default function EnvelopeIntro({
                   background: `radial-gradient(ellipse at 50% 45%, transparent 52%, ${withAlpha(palette.edge, 0.16)} 100%)`,
                 }}
               />
+              {/* The couple's initials + wedding date, printed on the
+                  envelope front in the accent (the palette guarantees the
+                  accent stands apart from the primary paper). */}
+              {(coupleInitials || envelopeDate) && (
+                <div
+                  className="pointer-events-none absolute inset-x-0 bottom-[9%] flex flex-col items-center gap-1.5 text-center"
+                  style={{ color: accent }}
+                >
+                  {coupleInitials && (
+                    <p
+                      className="inv-serif italic leading-none"
+                      style={{ fontSize: "clamp(18px, 5vw, 26px)" }}
+                    >
+                      {coupleInitials}
+                    </p>
+                  )}
+                  {envelopeDate && (
+                    <p className="text-[9px] uppercase tracking-[0.3em]">{envelopeDate}</p>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* z-4 (→1 past edge-on): top triangular flap, two faces */}

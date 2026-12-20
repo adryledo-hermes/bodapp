@@ -74,7 +74,7 @@ describe("colour field: suggestions + derived HSV sliders", () => {
       "tpl.saturationLabel",
       "tpl.valueLabel",
     ]) {
-      expect(editor.match(new RegExp(key, "g"))).toHaveLength(2);
+      expect(editor.match(new RegExp(key, "g"))).toHaveLength(4);
     }
   });
 });
