@@ -2,11 +2,14 @@
 
 import { useEffect, useId, useState } from "react";
 import {
+  WEDDING_COLOR_SUGGESTIONS,
   formatRgb,
   hexToRgb,
+  hsvToHex,
   normalizeHex,
   parseRgb,
   rgbToHex,
+  rgbToHsv,
 } from "@/lib/color";
 
 type Props = {
@@ -16,13 +19,24 @@ type Props = {
   onChange: (hex: string) => void;
   hexLabel: string;
   rgbLabel: string;
+  suggestionsLabel: string;
+  customLabel: string;
+  hueLabel: string;
+  saturationLabel: string;
+  valueLabel: string;
 };
 
 /**
- * Compact colour control: the swatch stays in the main panel exactly like
- * before, and the hex/RGB text fields live in a disclosure underneath, closed
- * by default. Sliders are deliberately absent — the system picker already has
- * them, and duplicating them made the panel noisy.
+ * Colour control with its own panel, instead of the native colour input: the browser picker's hue/saturation/value sliders do not
+ * reliably open on a colour that was set programmatically (they come up at
+ * the left / black), so the panel below owns the state. Every control here —
+ * suggestion swatches, HSV sliders, hex and RGB fields — is DERIVED from the
+ * stored hex on each render, never seeded once into state, so the sliders
+ * always sit on the chosen colour (including after a template switch, a
+ * suggestion click, or a hex edit) instead of starting at zero.
+ *
+ * The panel is closed by default; the swatch in the main row shows the
+ * current colour exactly like before.
  */
 export default function ColorField({
   label,
@@ -30,16 +44,22 @@ export default function ColorField({
   onChange,
   hexLabel,
   rgbLabel,
+  suggestionsLabel,
+  customLabel,
+  hueLabel,
+  saturationLabel,
+  valueLabel,
 }: Props) {
   const hex = normalizeHex(value) ?? "#000000";
   const rgb = hexToRgb(hex) ?? { r: 0, g: 0, b: 0 };
+  const hsv = rgbToHsv(rgb);
 
   const [open, setOpen] = useState(false);
   const [hexText, setHexText] = useState(hex);
   const [rgbText, setRgbText] = useState(formatRgb(rgb));
   const panelId = useId();
 
-  // Re-sync the text fields when the colour changes from the swatch, without
+  // Re-sync the text fields when the colour changes elsewhere, without
   // clobbering what the user is typing when it already means the same colour.
   useEffect(() => {
     setHexText((prev) => (normalizeHex(prev) === hex ? prev : hex));
@@ -80,21 +100,32 @@ export default function ColorField({
     else setRgbText(formatRgb(rgb));
   };
 
+  const setHsv = (partial: Partial<typeof hsv>) => {
+    onChange(hsvToHex(partial.h ?? hsv.h, partial.s ?? hsv.s, partial.v ?? hsv.v));
+  };
+
   const fieldCls =
     "w-full rounded-md border border-slate-300 px-2 py-1 font-mono text-xs text-slate-700 focus:border-indigo-400 focus:outline-none";
   const fieldLabelCls =
     "mb-1 block text-[11px] font-medium uppercase tracking-wide text-slate-400";
+  const sectionLabelCls =
+    "mb-1.5 block text-[11px] font-medium uppercase tracking-wide text-slate-400";
+  const sliderCls =
+    "h-4 w-full cursor-pointer appearance-none rounded-full border border-slate-300 disabled:opacity-50";
 
   return (
     <div>
       <div className="flex items-center gap-2">
         <span className="text-sm text-slate-600">{label}</span>
-        <input
-          type="color"
+        <button
+          type="button"
           aria-label={label}
-          value={hex}
-          onChange={(event) => onChange(event.target.value)}
+          aria-expanded={open}
+          aria-controls={panelId}
+          title={hex}
+          onClick={() => setOpen((current) => !current)}
           className="h-9 w-12 cursor-pointer rounded border border-slate-300"
+          style={{ backgroundColor: hex }}
         />
         <button
           type="button"
@@ -103,44 +134,128 @@ export default function ColorField({
           onClick={() => setOpen((current) => !current)}
           className="text-xs font-medium text-slate-400 underline-offset-2 transition-colors hover:text-indigo-600 hover:underline"
         >
-          {hexLabel} · {rgbLabel} {open ? "▾" : "▸"}
+          {customLabel} {open ? "▾" : "▸"}
         </button>
       </div>
 
       {open && (
-        <div id={panelId} className="mt-2 grid grid-cols-2 gap-2">
-          <label className="block">
-            <span className={fieldLabelCls}>{hexLabel}</span>
-            <input
-              value={hexText}
-              onChange={(event) => applyHex(event.target.value)}
-              onBlur={commitHex}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  commitHex();
-                }
-              }}
-              spellCheck={false}
-              className={fieldCls}
-            />
-          </label>
-          <label className="block">
-            <span className={fieldLabelCls}>{rgbLabel}</span>
-            <input
-              value={rgbText}
-              onChange={(event) => applyRgb(event.target.value)}
-              onBlur={commitRgb}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  commitRgb();
-                }
-              }}
-              spellCheck={false}
-              className={fieldCls}
-            />
-          </label>
+        <div
+          id={panelId}
+          className="mt-2 w-72 max-w-[85vw] space-y-4 rounded-lg border border-slate-200 bg-white p-3"
+        >
+          <div>
+            <span className={sectionLabelCls}>{suggestionsLabel}</span>
+            <div className="flex flex-wrap gap-1.5">
+              {WEDDING_COLOR_SUGGESTIONS.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  title={suggestion}
+                  aria-label={suggestion}
+                  aria-pressed={suggestion === hex}
+                  onClick={() => onChange(suggestion)}
+                  className={`h-7 w-7 rounded-full border border-slate-300 transition ${
+                    suggestion === hex
+                      ? "ring-2 ring-indigo-500 ring-offset-1"
+                      : "hover:scale-110"
+                  }`}
+                  style={{ backgroundColor: suggestion }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <span className={sectionLabelCls}>{customLabel}</span>
+            <div className="space-y-2">
+              <label className="block">
+                <span className={fieldLabelCls}>
+                  {hueLabel} · {hsv.h}°
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={359}
+                  value={hsv.h}
+                  aria-label={hueLabel}
+                  onChange={(event) => setHsv({ h: Number(event.target.value) })}
+                  className={sliderCls}
+                  style={{
+                    background: `linear-gradient(90deg, ${hsvToHex(0, 100, 100)}, ${hsvToHex(60, 100, 100)}, ${hsvToHex(120, 100, 100)}, ${hsvToHex(180, 100, 100)}, ${hsvToHex(240, 100, 100)}, ${hsvToHex(300, 100, 100)}, ${hsvToHex(359, 100, 100)})`,
+                  }}
+                />
+              </label>
+              <label className="block">
+                <span className={fieldLabelCls}>
+                  {saturationLabel} · {hsv.s}%
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={hsv.s}
+                  aria-label={saturationLabel}
+                  onChange={(event) => setHsv({ s: Number(event.target.value) })}
+                  className={sliderCls}
+                  style={{
+                    background: `linear-gradient(90deg, ${hsvToHex(hsv.h, 0, hsv.v)}, ${hsvToHex(hsv.h, 100, hsv.v)})`,
+                  }}
+                />
+              </label>
+              <label className="block">
+                <span className={fieldLabelCls}>
+                  {valueLabel} · {hsv.v}%
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={hsv.v}
+                  aria-label={valueLabel}
+                  onChange={(event) => setHsv({ v: Number(event.target.value) })}
+                  className={sliderCls}
+                  style={{
+                    background: `linear-gradient(90deg, ${hsvToHex(hsv.h, hsv.s, 0)}, ${hsvToHex(hsv.h, hsv.s, 100)})`,
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block">
+              <span className={fieldLabelCls}>{hexLabel}</span>
+              <input
+                value={hexText}
+                onChange={(event) => applyHex(event.target.value)}
+                onBlur={commitHex}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitHex();
+                  }
+                }}
+                spellCheck={false}
+                className={fieldCls}
+              />
+            </label>
+            <label className="block">
+              <span className={fieldLabelCls}>{rgbLabel}</span>
+              <input
+                value={rgbText}
+                onChange={(event) => applyRgb(event.target.value)}
+                onBlur={commitRgb}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitRgb();
+                  }
+                }}
+                spellCheck={false}
+                className={fieldCls}
+              />
+            </label>
+          </div>
         </div>
       )}
     </div>

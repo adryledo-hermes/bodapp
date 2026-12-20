@@ -64,3 +64,93 @@ export function parseRgb(input: string): Rgb | null {
 export function formatRgb(rgb: Rgb): string {
   return `${rgb.r}, ${rgb.g}, ${rgb.b}`;
 }
+
+/** Hue 0-359, saturation/value 0-100 (slider-friendly integers). */
+export interface Hsv {
+  h: number;
+  s: number;
+  v: number;
+}
+
+function clampPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, Math.round(value)));
+}
+
+/** RGB -> HSV with integer slider values. Grey (delta 0) reports hue 0. */
+export function rgbToHsv({ r, g, b }: Rgb): Hsv {
+  const rn = clampByte(r) / 255;
+  const gn = clampByte(g) / 255;
+  const bn = clampByte(b) / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const delta = max - min;
+
+  let h = 0;
+  if (delta !== 0) {
+    if (max === rn) h = 60 * (((gn - bn) / delta) % 6);
+    else if (max === gn) h = 60 * ((bn - rn) / delta + 2);
+    else h = 60 * ((rn - gn) / delta + 4);
+  }
+  if (h < 0) h += 360;
+
+  return {
+    h: Math.round(h) % 360,
+    s: max === 0 ? 0 : clampPercent((delta / max) * 100),
+    v: clampPercent(max * 100),
+  };
+}
+
+/** HSV (h wraps at 360, s/v clamped 0-100) -> RGB bytes. */
+export function hsvToRgb(h: number, s: number, v: number): Rgb {
+  const hue = ((Number.isFinite(h) ? h : 0) % 360 + 360) % 360;
+  const sat = clampPercent(s) / 100;
+  const val = clampPercent(v) / 100;
+  const c = val * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = val - c;
+
+  let rn = 0;
+  let gn = 0;
+  let bn = 0;
+  if (hue < 60) [rn, gn, bn] = [c, x, 0];
+  else if (hue < 120) [rn, gn, bn] = [x, c, 0];
+  else if (hue < 180) [rn, gn, bn] = [0, c, x];
+  else if (hue < 240) [rn, gn, bn] = [0, x, c];
+  else if (hue < 300) [rn, gn, bn] = [x, 0, c];
+  else [rn, gn, bn] = [c, 0, x];
+
+  return {
+    r: clampByte((rn + m) * 255),
+    g: clampByte((gn + m) * 255),
+    b: clampByte((bn + m) * 255),
+  };
+}
+
+export function hsvToHex(h: number, s: number, v: number): string {
+  const { r, g, b } = hsvToRgb(h, s, v);
+  return rgbToHex(r, g, b);
+}
+
+/**
+ * Curated wedding palette: muted, desaturated tones that sit well on ivory
+ * paper and as button/heading colours — dusty rose, sage, eucalyptus,
+ * champagne, clay, dusty blue, wine, mauve, olive and soft lights for
+ * accents. Saturation stays modest by design (no neons); the custom HSV
+ * sliders are there for anything outside this list.
+ */
+export const WEDDING_COLOR_SUGGESTIONS: readonly string[] = [
+  "#b76e79", // dusty rose
+  "#7c3746", // wine
+  "#bc7a5f", // clay terracotta
+  "#c2a15c", // champagne gold
+  "#97a68d", // sage
+  "#6f8272", // eucalyptus
+  "#7d8471", // olive
+  "#7c8da6", // dusty blue
+  "#44546b", // slate navy
+  "#a4879b", // mauve
+  "#e7c8bc", // blush
+  "#f3efe8", // ivory
+  "#6b6257", // taupe
+];

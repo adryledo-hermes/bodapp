@@ -513,6 +513,11 @@ export default function TemplateEditor({
                 onChange={(hex) => set("primary", hex)}
                 hexLabel={t("tpl.hexLabel")}
                 rgbLabel={t("tpl.rgbLabel")}
+                suggestionsLabel={t("tpl.colorSuggestions")}
+                customLabel={t("tpl.colorCustom")}
+                hueLabel={t("tpl.hueLabel")}
+                saturationLabel={t("tpl.saturationLabel")}
+                valueLabel={t("tpl.valueLabel")}
               />
               <ColorField
                 label={t("tpl.accentLabel")}
@@ -520,6 +525,11 @@ export default function TemplateEditor({
                 onChange={(hex) => set("accent", hex)}
                 hexLabel={t("tpl.hexLabel")}
                 rgbLabel={t("tpl.rgbLabel")}
+                suggestionsLabel={t("tpl.colorSuggestions")}
+                customLabel={t("tpl.colorCustom")}
+                hueLabel={t("tpl.hueLabel")}
+                saturationLabel={t("tpl.saturationLabel")}
+                valueLabel={t("tpl.valueLabel")}
               />
             </div>
           </div>

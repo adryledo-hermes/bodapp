@@ -55,6 +55,7 @@ export default async function InvitacionPage({
         </p>
       </header>
       <TemplateEditor
+        key={selected?.id ?? "none"}
         initialContent={content}
         initialVersion={selected?.version ?? DEFAULT_TEMPLATE_VERSION}
         initialBankAccount={wedding?.bankAccount ?? ""}

@@ -413,6 +413,11 @@ export const messages: Record<Locale, Record<string, string>> = {
     "tpl.accentLabel": "Acento",
     "tpl.hexLabel": "Hex",
     "tpl.rgbLabel": "RGB",
+    "tpl.colorSuggestions": "Colores sugeridos",
+    "tpl.colorCustom": "Personalizado",
+    "tpl.hueLabel": "Tono",
+    "tpl.saturationLabel": "Saturación",
+    "tpl.valueLabel": "Valor",
     "tpl.bankLabel": "Cuenta bancaria (IBAN) para regalos",
     "tpl.bankHelp":
       "Aparecerá en el apartado \"Transferencia bancaria\" de la invitación pública.",
@@ -1016,6 +1021,11 @@ export const messages: Record<Locale, Record<string, string>> = {
     "tpl.accentLabel": "Accent",
     "tpl.hexLabel": "Hex",
     "tpl.rgbLabel": "RGB",
+    "tpl.colorSuggestions": "Suggested colours",
+    "tpl.colorCustom": "Customised",
+    "tpl.hueLabel": "Hue",
+    "tpl.saturationLabel": "Saturation",
+    "tpl.valueLabel": "Value",
     "tpl.bankLabel": "Bank account (IBAN) for gifts",
     "tpl.bankHelp":
       "It will appear in the \"Bank transfer\" section of the public invitation.",

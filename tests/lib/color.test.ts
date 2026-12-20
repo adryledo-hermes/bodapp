@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  WEDDING_COLOR_SUGGESTIONS,
   formatRgb,
   hexToRgb,
+  hsvToHex,
+  hsvToRgb,
   normalizeHex,
   parseRgb,
   rgbToHex,
+  rgbToHsv,
 } from "@/lib/color";
 
 describe("normalizeHex", () => {
@@ -69,5 +73,75 @@ describe("parseRgb", () => {
 describe("formatRgb", () => {
   it("renders the editable form", () => {
     expect(formatRgb({ r: 122, g: 106, b: 90 })).toBe("122, 106, 90");
+  });
+});
+
+describe("rgbToHsv / hsvToRgb", () => {
+  it("converts the primaries exactly", () => {
+    expect(rgbToHsv({ r: 255, g: 0, b: 0 })).toEqual({ h: 0, s: 100, v: 100 });
+    expect(rgbToHsv({ r: 0, g: 255, b: 0 })).toEqual({ h: 120, s: 100, v: 100 });
+    expect(rgbToHsv({ r: 0, g: 0, b: 255 })).toEqual({ h: 240, s: 100, v: 100 });
+    expect(hsvToRgb(0, 100, 100)).toEqual({ r: 255, g: 0, b: 0 });
+    expect(hsvToRgb(120, 100, 100)).toEqual({ r: 0, g: 255, b: 0 });
+    expect(hsvToRgb(240, 100, 100)).toEqual({ r: 0, g: 0, b: 255 });
+  });
+
+  it("reports greys with zero saturation (hue is meaningless there)", () => {
+    expect(rgbToHsv({ r: 128, g: 128, b: 128 })).toEqual({ h: 0, s: 0, v: 50 });
+    expect(rgbToHsv({ r: 0, g: 0, b: 0 })).toEqual({ h: 0, s: 0, v: 0 });
+    expect(hsvToRgb(200, 0, 50)).toEqual({ r: 128, g: 128, b: 128 });
+  });
+
+  it("round-trips the wedding defaults within slider rounding", () => {
+    for (const hex of ["#7a6a5a", "#b76e79", "#97a68d", "#44546b", "#f3efe8"]) {
+      const rgb = hexToRgb(hex)!;
+      const hsv = rgbToHsv(rgb);
+      const back = hsvToRgb(hsv.h, hsv.s, hsv.v);
+      expect(Math.abs(back.r - rgb.r), hex).toBeLessThanOrEqual(3);
+      expect(Math.abs(back.g - rgb.g), hex).toBeLessThanOrEqual(3);
+      expect(Math.abs(back.b - rgb.b), hex).toBeLessThanOrEqual(3);
+      expect(hsvToHex(hsv.h, hsv.s, hsv.v)).toMatch(/^#[0-9a-f]{6}$/);
+    }
+  });
+
+  it("opens on the chosen colour, not at zero: sliders derive from the stored hex", () => {
+    // #7a6a5a is the default primary — its sliders must not sit at 0/0/0.
+    const hsv = rgbToHsv(hexToRgb("#7a6a5a")!);
+    expect(hsv).toEqual({ h: 30, s: 26, v: 48 });
+  });
+
+  it("wraps hue and clamps saturation/value", () => {
+    expect(hsvToRgb(360, 100, 100)).toEqual(hsvToRgb(0, 100, 100));
+    expect(hsvToRgb(-120, 100, 100)).toEqual({ r: 0, g: 0, b: 255 });
+    expect(hsvToRgb(0, 250, 100)).toEqual({ r: 255, g: 0, b: 0 });
+    expect(hsvToRgb(Number.NaN, Number.NaN, Number.NaN)).toEqual({
+      r: 0,
+      g: 0,
+      b: 0,
+    });
+  });
+});
+
+describe("WEDDING_COLOR_SUGGESTIONS", () => {
+  it("are valid, unique hex colours", () => {
+    expect(WEDDING_COLOR_SUGGESTIONS.length).toBeGreaterThanOrEqual(10);
+    expect(new Set(WEDDING_COLOR_SUGGESTIONS).size).toBe(
+      WEDDING_COLOR_SUGGESTIONS.length
+    );
+    for (const hex of WEDDING_COLOR_SUGGESTIONS) {
+      expect(normalizeHex(hex), hex).toBe(hex);
+    }
+  });
+
+  it("stay muted for a wedding palette (no neon saturation)", () => {
+    for (const hex of WEDDING_COLOR_SUGGESTIONS) {
+      const { s } = rgbToHsv(hexToRgb(hex)!);
+      expect(s, hex).toBeLessThanOrEqual(65);
+    }
+  });
+
+  it("includes the house defaults so the current colour can be re-picked", () => {
+    expect(WEDDING_COLOR_SUGGESTIONS).toContain("#b76e79");
+    expect(WEDDING_COLOR_SUGGESTIONS).toContain("#f3efe8");
   });
 });
