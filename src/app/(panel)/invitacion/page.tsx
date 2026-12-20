@@ -37,7 +37,13 @@ export default async function InvitacionPage({
     }),
     prisma.wedding.findUnique({
       where: { id: auth.session.weddingId },
-      select: { bankAccount: true, coupleNameA: true, coupleNameB: true, venue: true },
+      select: {
+        bankAccount: true,
+        coupleNameA: true,
+        coupleNameB: true,
+        venue: true,
+        savedColors: true,
+      },
     }),
   ]);
 
@@ -59,6 +65,7 @@ export default async function InvitacionPage({
         initialContent={content}
         initialVersion={selected?.version ?? DEFAULT_TEMPLATE_VERSION}
         initialBankAccount={wedding?.bankAccount ?? ""}
+        initialSavedColors={wedding?.savedColors ?? []}
         initialCoupleNameA={wedding?.coupleNameA ?? ""}
         initialCoupleNameB={wedding?.coupleNameB ?? ""}
         initialVenue={wedding?.venue ?? ""}

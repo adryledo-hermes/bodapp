@@ -57,6 +57,10 @@ model Wedding {
   // The couple's own music genre list (Guests panel + invitation RSVP form).
   // Empty = never configured → the app's default list applies.
   musicGenres String[] @default([])
+  // Custom colours the couple saved from the template colour picker, to
+  // reuse across templates. Normalized "#rrggbb", de-duplicated; empty =
+  // none saved yet.
+  savedColors String[] @default([])
   email       String? // couple contact email
   venue       String? // wedding venue
   date        DateTime?

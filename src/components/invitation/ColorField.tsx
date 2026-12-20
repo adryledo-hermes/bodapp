@@ -26,6 +26,14 @@ type Props = {
   hueLabel: string;
   saturationLabel: string;
   valueLabel: string;
+  /** The couple's saved custom colours, offered above the suggestions. */
+  savedColors?: string[];
+  onSaveColor?: (hex: string) => void;
+  onRemoveSavedColor?: (hex: string) => void;
+  savedColorsLabel?: string;
+  saveColorLabel?: string;
+  colorSavedLabel?: string;
+  removeSavedColorLabel?: string;
 };
 
 /**
@@ -58,6 +66,13 @@ export default function ColorField({
   hueLabel,
   saturationLabel,
   valueLabel,
+  savedColors = [],
+  onSaveColor,
+  onRemoveSavedColor,
+  savedColorsLabel,
+  saveColorLabel,
+  colorSavedLabel,
+  removeSavedColorLabel,
 }: Props) {
   const hex = normalizeHex(value) ?? "#000000";
   const rgb = hexToRgb(hex) ?? { r: 0, g: 0, b: 0 };
@@ -76,6 +91,7 @@ export default function ColorField({
     }
   }, [hex, hsvOverride]);
   const hsv = hsvOverride ?? derivedHsv;
+  const isSaved = savedColors.includes(hex);
 
   const [open, setOpen] = useState(false);
   const [hexText, setHexText] = useState(hex);
@@ -171,6 +187,42 @@ export default function ColorField({
           id={panelId}
           className="mt-2 w-72 max-w-[85vw] space-y-4 rounded-lg border border-slate-200 bg-white p-3"
         >
+          {savedColors.length > 0 && savedColorsLabel && (
+            <div>
+              <span className={sectionLabelCls}>{savedColorsLabel}</span>
+              <div className="flex flex-wrap gap-1.5">
+                {savedColors.map((saved) => (
+                  <span key={saved} className="relative inline-block">
+                    <button
+                      type="button"
+                      title={saved}
+                      aria-label={saved}
+                      aria-pressed={saved === hex}
+                      onClick={() => onChange(saved)}
+                      className={`h-7 w-7 rounded-full border border-slate-300 transition ${
+                        saved === hex
+                          ? "ring-2 ring-indigo-500 ring-offset-1"
+                          : "hover:scale-110"
+                      }`}
+                      style={{ backgroundColor: saved }}
+                    />
+                    {onRemoveSavedColor && removeSavedColorLabel && (
+                      <button
+                        type="button"
+                        title={`${removeSavedColorLabel} ${saved}`}
+                        aria-label={`${removeSavedColorLabel} ${saved}`}
+                        onClick={() => onRemoveSavedColor(saved)}
+                        className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 bg-white text-[10px] leading-none text-slate-500 transition hover:text-red-600"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div>
             <span className={sectionLabelCls}>{suggestionsLabel}</span>
             <div className="flex flex-wrap gap-1.5">
@@ -248,6 +300,17 @@ export default function ColorField({
                 />
               </label>
             </div>
+
+            {onSaveColor && saveColorLabel && (
+              <button
+                type="button"
+                disabled={isSaved}
+                onClick={() => onSaveColor(hex)}
+                className="mt-3 w-full rounded-md border border-indigo-300 px-2 py-1.5 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50 disabled:cursor-default disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
+              >
+                {isSaved ? `✓ ${colorSavedLabel ?? ""}` : saveColorLabel}
+              </button>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2">
