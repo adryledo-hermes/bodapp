@@ -109,7 +109,9 @@ export async function POST(req: Request) {
     content.mapUrl = await resolveMapEmbedUrl(content.mapUrl.trim());
   }
 
-  const template = await prisma.$transaction(async (tx) => {
+  let template;
+  try {
+    template = await prisma.$transaction(async (tx) => {
     // Persist the bank account on the Wedding (tenant-scoped by session.weddingId).
     if (parsed.data.bankAccount !== undefined) {
       await tx.wedding.update({
@@ -156,7 +158,15 @@ export async function POST(req: Request) {
         publishedAt: new Date(),
       },
     });
-  });
+    });
+  } catch (err) {
+    // Renaming onto another template's name hits the (weddingId, name)
+    // unique index — surface it as a name problem, not a 500.
+    if ((err as { code?: string } | null)?.code === "P2002") {
+      return NextResponse.json({ error: "template name taken" }, { status: 409 });
+    }
+    throw err;
+  }
 
   return NextResponse.json({
     template: {

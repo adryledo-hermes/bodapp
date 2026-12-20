@@ -430,6 +430,8 @@ export const messages: Record<Locale, Record<string, string>> = {
     "tpl.colorSavedLabel": "Color guardado",
     "tpl.removeSavedColorLabel": "Quitar",
     "tpl.bankLabel": "Cuenta bancaria (IBAN) para regalos",
+    "tpl.bankHelpTextLabel": "Texto bajo la cuenta bancaria",
+    "tpl.templateNameLabel": "Nombre de la plantilla",
     "tpl.bankHelp":
       "Aparecerá en el apartado \"Transferencia bancaria\" de la invitación pública.",
     "tpl.scheduleLabel": "Itinerario del día",
@@ -1049,6 +1051,8 @@ export const messages: Record<Locale, Record<string, string>> = {
     "tpl.colorSavedLabel": "Colour saved",
     "tpl.removeSavedColorLabel": "Remove",
     "tpl.bankLabel": "Bank account (IBAN) for gifts",
+    "tpl.bankHelpTextLabel": "Text under the bank account",
+    "tpl.templateNameLabel": "Template name",
     "tpl.bankHelp":
       "It will appear in the \"Bank transfer\" section of the public invitation.",
     "tpl.scheduleLabel": "Day schedule",

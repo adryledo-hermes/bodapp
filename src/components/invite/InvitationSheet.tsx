@@ -185,20 +185,20 @@ export default function InvitationSheet({
     return chrome(key, visible ? body : null, !visible ? "hidden" : body ? "shown" : "empty");
   };
 
-  const detail = (label: string, value: string, strong?: boolean) =>
+  const detail = (label: string, value: string, serif?: boolean) =>
     value ? (
-      <p className={strong ? "text-sm font-semibold" : "text-sm"}>
+      <p className="text-sm">
         <span className="font-semibold text-slate-500">{label}: </span>
-        {value}
+        {serif ? <span className="inv-serif text-base">{value}</span> : value}
       </p>
     ) : null;
 
   const detailsNode =
     content.date || content.time || content.venue ? (
       <>
-        {detail(t("inv.dateLabel"), content.date)}
-        {detail(t("inv.timeLabel"), content.time)}
-        {detail(t("inv.venueLabel"), content.venue)}
+        {detail(t("inv.dateLabel"), content.date, true)}
+        {detail(t("inv.timeLabel"), content.time, true)}
+        {detail(t("inv.venueLabel"), content.venue, true)}
       </>
     ) : null;
 
@@ -223,17 +223,26 @@ export default function InvitationSheet({
     </section>
   ) : null;
 
-  const mapNode =
-    isSectionVisible(content.sections, "directions") && content.mapUrl ? (
-      <div className="overflow-hidden rounded-2xl border border-[#D8D1C7] bg-[#FCFAF6]">
-        <iframe
-          src={content.mapUrl}
-          title={t("inv.mapTitle")}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          className="h-72 w-full border-0"
-          allowFullScreen
-        />
+  const mapNode = content.mapUrl ? (
+    <div className="overflow-hidden rounded-2xl border border-[#D8D1C7] bg-[#FCFAF6]">
+      <iframe
+        src={content.mapUrl}
+        title={t("inv.mapTitle")}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className="h-72 w-full border-0"
+        allowFullScreen
+      />
+    </div>
+  ) : null;
+
+  // The map belongs to "How to get there": it lives INSIDE the directions
+  // section (shown/hidden with it), not after accommodation.
+  const directionsBody =
+    directionsNode || mapNode ? (
+      <div className="space-y-4">
+        {directionsNode}
+        {mapNode}
       </div>
     ) : null;
 
@@ -324,20 +333,19 @@ export default function InvitationSheet({
           ) : null
         )}
 
-        {(directionsNode || accommodationNode || mapNode) && (
+        {(directionsBody || accommodationNode) && (
           <div className="space-y-4">
             {chrome ? (
               <>
-                {sec("directions", directionsNode)}
+                {sec("directions", directionsBody)}
                 {sec("accommodation", accommodationNode)}
               </>
             ) : (
               <div className="grid gap-4 sm:grid-cols-2">
-                {sec("directions", directionsNode)}
+                {sec("directions", directionsBody)}
                 {sec("accommodation", accommodationNode)}
               </div>
             )}
-            {mapNode}
           </div>
         )}
 
@@ -347,7 +355,9 @@ export default function InvitationSheet({
             <div className="rounded-2xl border border-slate-200 p-5">
               <p className="text-sm font-semibold text-slate-900">{t("inv.bankTransfer")}</p>
               <p className="mt-2 font-mono text-sm tracking-wide text-slate-700">{bankAccount}</p>
-              <p className="mt-2 text-xs text-slate-500">{t("inv.bankHelp")}</p>
+              <p className="mt-2 text-xs text-slate-500">
+                {content.bankHelp?.trim() ? content.bankHelp : t("inv.bankHelp")}
+              </p>
             </div>
           ) : null
         )}

@@ -51,6 +51,7 @@ interface DraftState {
   primary: string;
   accent: string;
   bankAccount: string;
+  bankHelp: string;
   imageUrl: string | null;
   schedule: string;
   directions: string;
@@ -68,6 +69,7 @@ function toDraft(content: TemplateContent, bankAccount: string): DraftState {
     primary: content.colors?.primary ?? DEFAULT_TEMPLATE.colors.primary,
     accent: content.colors?.accent ?? DEFAULT_TEMPLATE.colors.accent,
     bankAccount: bankAccount ?? "",
+    bankHelp: content.bankHelp ?? "",
     imageUrl: content.imageUrl ?? null,
     schedule: content.schedule ?? "",
     directions: content.directions ?? "",
@@ -107,6 +109,9 @@ export default function TemplateEditor({
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
+  // Editable name of the template being edited; sent on save (the API
+  // already renames on publish) and refreshed into the switcher afterwards.
+  const [name, setName] = useState(templateName);
   const [switchError, setSwitchError] = useState("");
   const [draft, setDraft] = useState<DraftState>(() =>
     toDraft(initialContent, initialBankAccount)
@@ -311,6 +316,7 @@ export default function TemplateEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           templateId: templateId ?? undefined,
+          name: name.trim() || undefined,
           content: {
             message: draft.message,
             date: draft.date,
@@ -320,6 +326,7 @@ export default function TemplateEditor({
             directions: draft.directions,
             mapUrl: draft.mapUrl,
             accommodation: draft.accommodation,
+            bankHelp: draft.bankHelp,
             sections: draft.sections,
             colors: { primary: draft.primary, accent: draft.accent },
             imageUrl: draft.imageUrl,
@@ -330,13 +337,21 @@ export default function TemplateEditor({
       if (!res.ok) {
         const data = await res.json().catch(() => null);
         const detail =
-          data?.error === "invalid input"
-            ? t("tpl.errFields")
-            : t("tpl.errSave");
+          data?.error === "template name taken"
+            ? t("tpl.errTemplateName")
+            : data?.error === "invalid input"
+              ? t("tpl.errFields")
+              : t("tpl.errSave");
         throw new Error(detail);
       }
       const data = await res.json();
       setVersion(data.template?.version ?? version);
+      if (data.template?.name) {
+        const renamed = data.template.name !== name.trim();
+        setName(data.template.name);
+        // Refresh so the switcher dropdown shows the new name.
+        if (renamed) router.refresh();
+      }
       setMessage({
         type: "success",
         text: t("tpl.okSaved", { n: data.template?.version }),
@@ -381,6 +396,17 @@ export default function TemplateEditor({
             ))}
             {templateId === null && <option value="">{templateName}</option>}
           </select>
+          <label className="sr-only" htmlFor="template-name">
+            {t("tpl.templateNameLabel")}
+          </label>
+          <input
+            id="template-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            maxLength={60}
+            placeholder={t("tpl.templateNamePlaceholder")}
+            className="w-44 rounded-md border border-slate-300 bg-white px-2 py-1 text-sm"
+          />
           {templateId && (
             <span className="text-[11px] text-slate-500">
               {t("tpl.usedBy", {
@@ -600,6 +626,17 @@ export default function TemplateEditor({
               placeholder="ES00 0000 0000 0000 0000 0000"
             />
             <p className="mt-1 text-xs text-slate-500">{t("tpl.bankHelp")}</p>
+            <label className={`${labelCls} mt-3`} htmlFor="bankHelp">
+              {t("tpl.bankHelpTextLabel")}
+            </label>
+            <textarea
+              id="bankHelp"
+              className={inputCls}
+              rows={2}
+              value={draft.bankHelp}
+              onChange={(e) => set("bankHelp", e.target.value)}
+              placeholder={t("inv.bankHelp")}
+            />
           </div>
         </div>
 

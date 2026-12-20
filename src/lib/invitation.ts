@@ -27,6 +27,9 @@ export interface TemplateContent {
   mapUrl: string;
   accommodation: string;
   bankAccount: string;
+  /** Editable line shown under the bank account number on the invitation.
+   *  Empty = the localized default (`inv.bankHelp`). */
+  bankHelp: string;
   sections: string[];
   colors: TemplateColors;
   /** Optional hero image. */
@@ -47,6 +50,7 @@ export const DEFAULT_TEMPLATE: TemplateContent = {
   mapUrl: "",
   accommodation: "",
   bankAccount: "",
+  bankHelp: "",
   sections: [],
   colors: { primary: "#7A6A5A", accent: "#F3EFE8" },
   imageUrl: null,
@@ -88,6 +92,7 @@ export function normalizeTemplateContent(raw: unknown): TemplateContent {
     mapUrl: pickString("mapUrl", DEFAULT_TEMPLATE.mapUrl),
     accommodation: pickString("accommodation", DEFAULT_TEMPLATE.accommodation),
     bankAccount: pickString("bankAccount", DEFAULT_TEMPLATE.bankAccount),
+    bankHelp: pickString("bankHelp", DEFAULT_TEMPLATE.bankHelp),
     sections: Array.isArray(r.sections)
       ? r.sections.filter((s): s is string => typeof s === "string")
       : [],

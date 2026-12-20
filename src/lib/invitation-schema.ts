@@ -36,6 +36,7 @@ export const templateUpdateSchema = z.object({
       },
     ),
   accommodation: z.string().max(2000).optional(),
+  bankHelp: z.string().max(500).optional(),
   imageUrl: z.string().max(500).nullable().optional(),
   sections: z.array(z.string().max(500)).optional(),
   colors: templateColorsSchema.optional(),
