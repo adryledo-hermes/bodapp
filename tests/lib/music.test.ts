@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MUSIC_GENRES,
   MAX_MUSIC_GENRES,
+  countGenreUsage,
   musicGenresOf,
   normalizeMusicGenres,
+  pruneMusicPrefs,
+  removedGenreKeys,
   tallyMusic,
 } from "../../src/lib/music";
 
@@ -96,5 +99,34 @@ describe("tallyMusic", () => {
     expect(tally.songs).toEqual([]);
     expect(tally.withoutGenre).toBe(1);
     expect(tally.withoutSong).toBe(1);
+  });
+});
+
+describe("genre removal pruning", () => {
+  it("removedGenreKeys is the before-minus-after set, case-insensitive", () => {
+    const removed = removedGenreKeys(["Pop", "Rock", "Jazz"], ["rock"]);
+    expect([...removed].sort()).toEqual(["jazz", "pop"]);
+  });
+
+  it("pruneMusicPrefs strips only the removed genres, keeping free text", () => {
+    const removed = new Set(["pop"]);
+    expect(pruneMusicPrefs(["Pop", "Rock", "Mi otra cosa"], removed)).toEqual([
+      "Rock",
+      "Mi otra cosa",
+    ]);
+    expect(pruneMusicPrefs(["POP"], removed)).toEqual([]);
+    expect(pruneMusicPrefs(null, removed)).toEqual([]);
+  });
+
+  it("countGenreUsage counts each guest once per genre, zeros included", () => {
+    const usage = countGenreUsage(
+      [
+        { musicPrefs: ["pop", "Pop", "Rock"] },
+        { musicPrefs: ["Rock"] },
+        { musicPrefs: [] },
+      ],
+      ["Pop", "Rock", "Jazz"]
+    );
+    expect(usage).toEqual({ Pop: 1, Rock: 2, Jazz: 0 });
   });
 });

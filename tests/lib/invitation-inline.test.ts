@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  fillInvitationContentFromTemplate,
   normalizeInvitationContent,
   invitationContentSchema,
 } from "../../src/lib/invitation-inline";
@@ -25,6 +26,38 @@ describe("normalizeInvitationContent", () => {
     expect(c.schedule).toBe("16:00 · Ceremonia");
     expect(c.directions).toBe("M-30");
     expect(c.accommodation).toBe("Hotel cercano");
+  });
+});
+
+describe("fillInvitationContentFromTemplate", () => {
+  const template = {
+    message: "Texto de la plantilla",
+    date: "2026-09-12",
+    time: "13:00",
+    dressCode: "Elegante",
+    schedule: "16:00 · Ceremonia",
+    titleA: "Nombre Plantilla",
+    imageUrl: "/img-template.png",
+  };
+
+  it("fills blank fields from the selected template", () => {
+    const c = fillInvitationContentFromTemplate(null, template);
+    expect(c.message).toBe("Texto de la plantilla");
+    expect(c.date).toBe("2026-09-12");
+    expect(c.dressCode).toBe("Elegante");
+    expect(c.schedule).toBe("16:00 · Ceremonia");
+  });
+
+  it("keeps the invitation's own overrides over the template", () => {
+    const c = fillInvitationContentFromTemplate({ message: "El mío" }, template);
+    expect(c.message).toBe("El mío");
+    expect(c.date).toBe("2026-09-12");
+  });
+
+  it("never fills names or image from the template", () => {
+    const c = fillInvitationContentFromTemplate(null, template);
+    expect(c.titleA).toBe("");
+    expect(c.imageUrl).toBeNull();
   });
 });
 

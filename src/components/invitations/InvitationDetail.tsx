@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { normalizeInvitationContent, type InvitationContent } from "@/lib/invitation-inline";
-import { DEFAULT_TEMPLATE } from "@/lib/invitation";
+import {
+  fillInvitationContentFromTemplate,
+  type InvitationContent,
+} from "@/lib/invitation-inline";
+import { DEFAULT_TEMPLATE, normalizeTemplateContent } from "@/lib/invitation";
 import { musicGenresOf } from "@/lib/music";
 import { translate, type Locale } from "@/lib/i18n";
 import { buildInvitationUrl } from "@/lib/qr";
@@ -25,12 +28,15 @@ const inputClassName =
 export default function InvitationDetail({
   invitation,
   venue,
+  coupleNameA = "",
+  coupleNameB = "",
   slug,
   baseUrl,
   locale,
   templateSections = [],
   templateTextDiffers = false,
   templateMapUrl = "",
+  templateContent,
   bankAccount = "",
   musicGenres = [],
   onClose,
@@ -38,6 +44,9 @@ export default function InvitationDetail({
 }: {
   invitation: InvitationDetailBase;
   venue: string;
+  /** The couple's names as the real invitation prints them (preview title). */
+  coupleNameA?: string;
+  coupleNameB?: string;
   slug: string;
   baseUrl: string;
   locale: Locale;
@@ -45,6 +54,8 @@ export default function InvitationDetail({
   templateSections?: string[];
   /** Map embed from the linked template — the invitation renders it too. */
   templateMapUrl?: string;
+  /** Selected template's text — blank editor fields fill from it. */
+  templateContent?: unknown;
   /** Couple's IBAN, shown when the "bank" section is visible. */
   bankAccount?: string;
   /** The couple's own genre list (empty = the defaults). */
@@ -55,7 +66,9 @@ export default function InvitationDetail({
   onSaved?: (updated: { id: string; content?: unknown; guests?: InvitationDetailBase["guests"] }) => void;
 }) {
   const router = useRouter();
-  const initial = normalizeInvitationContent(invitation.content);
+  // Blank text fields start filled from the selected template, exactly like
+  // the real invitation renders (template text under invitation overrides).
+  const initial = fillInvitationContentFromTemplate(invitation.content, templateContent);
   const [content, setContent] = useState<InvitationContent>(initial);
   const [guestList, setGuestList] = useState(invitation.guests);
   const [error, setError] = useState("");
@@ -65,9 +78,9 @@ export default function InvitationDetail({
   const [differs, setDiffers] = useState(templateTextDiffers);
 
   useEffect(() => {
-    setContent(normalizeInvitationContent(invitation.content));
+    setContent(fillInvitationContentFromTemplate(invitation.content, templateContent));
     setGuestList(invitation.guests);
-  }, [invitation.id, invitation.content, invitation.guests]);
+  }, [invitation.id, invitation.content, invitation.guests, templateContent]);
 
   const t = (key: string, vars?: Record<string, string | number>) =>
     translate(locale, key, vars);
@@ -81,14 +94,19 @@ export default function InvitationDetail({
   const previewView: InvitationView = {
     token: invitation.id,
     wedding: {
-      coupleNameA: content.titleA || invitation.title,
-      coupleNameB: content.titleB,
+      // The couple's real names — the preview title is NOT the invitation's
+      // panel title. Content titles mirror buildInvitationView's fallback.
+      coupleNameA,
+      coupleNameB,
     },
     content: {
       ...DEFAULT_TEMPLATE,
       ...content,
+      titleA: content.titleA || coupleNameA,
+      titleB: content.titleB || coupleNameB,
       venue,
       mapUrl: templateMapUrl,
+      imageUrl: content.imageUrl || normalizeTemplateContent(templateContent).imageUrl,
       sections: templateSections,
     },
     invitees: guestList,
@@ -112,7 +130,7 @@ export default function InvitationDetail({
         return;
       }
       const data = await res.json();
-      setContent(normalizeInvitationContent(data.invitation?.content));
+      setContent(fillInvitationContentFromTemplate(data.invitation?.content, templateContent));
       setDiffers(false);
       onSaved?.({ id: invitation.id, content: data.invitation?.content });
       router.refresh();

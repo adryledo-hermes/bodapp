@@ -59,7 +59,7 @@ export default async function InvitacionesPage() {
     }),
     prisma.wedding.findUnique({
       where: { id: auth.session.weddingId },
-      select: { venue: true, slug: true, bankAccount: true, musicGenres: true },
+      select: { venue: true, slug: true, bankAccount: true, musicGenres: true, coupleNameA: true, coupleNameB: true },
     }),
     prisma.invitationTemplate.findMany({
       where: tenantWhere(auth.session),
@@ -85,6 +85,9 @@ export default async function InvitacionesPage() {
       guests: inv.guests.map((g) => ({ ...publicPlateOf(g), phone: g.phone })),
       templateSections: templateContent.sections,
       templateMapUrl: templateContent.mapUrl,
+      // The selected template's (normalized) content: the detail editor
+      // fills blank invitation text from it, like the real page renders.
+      templateContent,
       templateTextDiffers: invitationTextDiffers(inv.content, linked?.content),
     };
   });
@@ -107,13 +110,22 @@ export default async function InvitacionesPage() {
       <InvitationsManager
         invitations={rows}
         venue={wedding?.venue ?? ""}
+        coupleNameA={wedding?.coupleNameA ?? ""}
+        coupleNameB={wedding?.coupleNameB ?? ""}
         bankAccount={wedding?.bankAccount ?? ""}
         musicGenres={wedding?.musicGenres ?? []}
         guests={guests}
         slug={wedding?.slug ?? ""}
         baseUrl={baseUrl}
         locale={locale}
-        templates={templates.map(({ id, name, version }) => ({ id, name, version }))}
+        templates={templates.map(({ id, name, version, content }) => ({
+          id,
+          name,
+          version,
+          // Normalized template text, so switching a card's template can
+          // refill the detail editor from the newly selected template.
+          content: normalizeTemplateContent(content),
+        }))}
       />
     </main>
   );
