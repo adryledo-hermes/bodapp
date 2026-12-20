@@ -195,3 +195,148 @@ export const WEDDING_COLOR_SUGGESTIONS: readonly string[] = [
   "#f3efe8", // ivory
   "#6b6257", // taupe
 ];
+
+/* ---- Envelope palette: derive the opening-envelope colours from the
+ * active template (primary + accent) so the sealed envelope always matches
+ * the invitation it reveals. Pure; invalid input falls back to the house
+ * defaults, so the envelope renders in the template's tones, never in a
+ * fixed ivory/beige palette of the component's own. ---- */
+
+/** Linear blend: weightA of `a`, the rest of `b`. Invalid → the other side/black. */
+export function mixHex(a: string, b: string, weightA = 0.5): string {
+  const ra = hexToRgb(a) ?? hexToRgb(b) ?? { r: 0, g: 0, b: 0 };
+  const rb = hexToRgb(b) ?? ra;
+  const w = Math.min(1, Math.max(0, weightA));
+  return rgbToHex(
+    Math.round(ra.r * w + rb.r * (1 - w)),
+    Math.round(ra.g * w + rb.g * (1 - w)),
+    Math.round(ra.b * w + rb.b * (1 - w))
+  );
+}
+
+/** "#rrggbb" + alpha → "rgba(r, g, b, a)". Invalid hex → transparent black. */
+export function withAlpha(hex: string, alpha: number): string {
+  const { r, g, b } = hexToRgb(hex) ?? { r: 0, g: 0, b: 0 };
+  const a = Math.min(1, Math.max(0, alpha));
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+
+/** WCAG relative luminance (0 = black, 1 = white). Invalid input → 0. */
+export function relativeLuminance(hex: string): number {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return 0;
+  const channel = (c: number) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
+}
+
+/** WCAG contrast ratio between two colours, 1 (identical) to 21 (black/white). */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [relativeLuminance(a), relativeLuminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+export interface EnvelopePalette {
+  /** Envelope body / pocket front — a pale tint of the primary. */
+  paper: string;
+  /** Pocket lower gradient stop (a touch deeper than paper). */
+  paperDeep: string;
+  /** Closed flap front — between paper and the mid tint, for definition. */
+  flap: string;
+  /** Rear panel behind the card (seen once the flap is open). */
+  back: string;
+  /** Inner flap face revealed on opening — an accent tint. */
+  liner: string;
+  /** The invitation card that rises out of the pocket — near-accent paper. */
+  card: string;
+  /** Page backdrop behind the envelope — a light tint of the accent. */
+  backdrop: string;
+  /** Fold/edge shading tint, used at low opacity. */
+  edge: string;
+  /** Sealing wax: a deepened, saturated primary, contrast-checked vs paper. */
+  wax: string;
+  waxLight: string;
+  waxDark: string;
+  /** Heading ink: primary driven to readable contrast against the backdrop. */
+  ink: string;
+}
+
+const FALLBACK_PRIMARY_HEX = "#7a6a5a";
+const FALLBACK_ACCENT_HEX = "#f3efe8";
+
+/** Scale HSV value (and optionally saturation) of a hex colour. */
+function scaleHsv(hex: string, vScale: number, sDelta = 0): string {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return hex;
+  const hsv = rgbToHsv(rgb);
+  return hsvToHex(
+    hsv.h,
+    Math.min(100, Math.max(0, hsv.s + sDelta)),
+    Math.min(100, Math.max(0, hsv.v * vScale))
+  );
+}
+
+/** Deepen `hex` step by step until it contrasts with `background` or runs out. */
+function deepenForContrast(hex: string, background: string, target: number): string {
+  let out = hex;
+  for (let i = 0; i < 12 && contrastRatio(out, background) < target; i++) {
+    const next = scaleHsv(out, 0.85);
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+/**
+ * The full envelope palette for a template's primary/accent pair. Paper is
+ * always a light tint of the primary (so the envelope reads as stationery
+ * in the template's own hue), the liner/back/card lean on the accent, and
+ * the wax is the primary deepened until it stands apart from the paper —
+ * complementary by construction, never an arbitrary red or gold.
+ */
+export function envelopePaletteFor(
+  primaryInput: string,
+  accentInput: string
+): EnvelopePalette {
+  const primary = normalizeHex(primaryInput) ?? FALLBACK_PRIMARY_HEX;
+  const accent = normalizeHex(accentInput) ?? FALLBACK_ACCENT_HEX;
+
+  const paper = mixHex(primary, "#ffffff", 0.16);
+  const backdrop = mixHex(accent, "#ffffff", 0.3);
+
+  // Wax: deepen + saturate the primary, then keep deepening until it clearly
+  // separates from the pale paper (a light custom primary would otherwise
+  // produce an invisible seal).
+  const waxBase = scaleHsv(primary, 0.78, 10);
+  const wax = deepenForContrast(waxBase, paper, 2.7);
+
+  // Heading ink: readable against the backdrop — deepen first, and if the
+  // backdrop itself is dark, lighten instead.
+  let ink = deepenForContrast(primary, backdrop, 4.5);
+  if (contrastRatio(ink, backdrop) < 4.5) {
+    let light = mixHex(primary, "#ffffff", 0.25);
+    for (let i = 0; i < 12 && contrastRatio(light, backdrop) < 4.5; i++) {
+      const next = scaleHsv(light, 1.18);
+      if (next === light) break;
+      light = next;
+    }
+    if (contrastRatio(light, backdrop) > contrastRatio(ink, backdrop)) ink = light;
+  }
+
+  return {
+    paper,
+    paperDeep: mixHex(primary, "#ffffff", 0.34),
+    flap: mixHex(primary, "#ffffff", 0.24),
+    back: mixHex(accent, primary, 0.78),
+    liner: mixHex(accent, primary, 0.88),
+    card: mixHex(accent, "#ffffff", 0.45),
+    backdrop,
+    edge: mixHex(primary, "#000000", 0.5),
+    wax,
+    waxLight: scaleHsv(wax, 1.22),
+    waxDark: scaleHsv(wax, 0.72),
+    ink,
+  };
+}
