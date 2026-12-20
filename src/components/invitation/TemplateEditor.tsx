@@ -19,11 +19,14 @@ import InvitationSheet, {
 } from "@/components/invite/InvitationSheet";
 import type { InvitationView, PublicGuest } from "@/lib/invitation-public";
 import { DEFAULT_MUSIC_GENRES } from "@/lib/music";
+import { normalizeSavedColors } from "@/lib/color";
 
 interface TemplateEditorProps {
   initialContent: TemplateContent;
   initialVersion: number;
   initialBankAccount: string;
+  /** The couple's saved custom colours (Wedding.savedColors) for the colour picker. */
+  initialSavedColors?: string[];
   initialCoupleNameA?: string;
   initialCoupleNameB?: string;
   /** Venue lives on the Wedding profile, not the template — shown read-only. */
@@ -90,6 +93,7 @@ export default function TemplateEditor({
   initialContent,
   initialVersion,
   initialBankAccount,
+  initialSavedColors = [],
   initialCoupleNameA = "",
   initialCoupleNameB = "",
   initialVenue = "",
@@ -108,6 +112,11 @@ export default function TemplateEditor({
     toDraft(initialContent, initialBankAccount)
   );
   const [version, setVersion] = useState(initialVersion);
+  // Saved custom colours live on the Wedding, shared by both colour fields;
+  // seeded from the server list and kept in sync via /api/wedding/colors.
+  const [savedColors, setSavedColors] = useState<string[]>(() =>
+    normalizeSavedColors(initialSavedColors)
+  );
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<{
@@ -117,6 +126,37 @@ export default function TemplateEditor({
 
   const set = (key: keyof Omit<DraftState, "sections">, value: string) =>
     setDraft((d) => ({ ...d, [key]: value }));
+
+  async function persistSavedColors(next: string[]) {
+    const previous = savedColors;
+    setSavedColors(next);
+    try {
+      const res = await fetch("/api/wedding/colors", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ savedColors: next }),
+      });
+      if (!res.ok) throw new Error("save failed");
+      const data = await res.json();
+      if (Array.isArray(data?.savedColors)) {
+        setSavedColors(normalizeSavedColors(data.savedColors));
+      }
+    } catch {
+      // The palette is a convenience, not the template: revert silently
+      // rather than failing the whole editor over it.
+      setSavedColors(previous);
+    }
+  }
+
+  function saveCustomColor(hex: string) {
+    const color = normalizeSavedColors([hex])[0];
+    if (!color || savedColors.includes(color)) return;
+    void persistSavedColors(normalizeSavedColors([...savedColors, color]));
+  }
+
+  function removeSavedColor(hex: string) {
+    void persistSavedColors(savedColors.filter((c) => c !== hex));
+  }
 
   function goToTemplate(id: string) {
     router.push(`/invitacion?template=${encodeURIComponent(id)}`);
@@ -518,6 +558,13 @@ export default function TemplateEditor({
                 hueLabel={t("tpl.hueLabel")}
                 saturationLabel={t("tpl.saturationLabel")}
                 valueLabel={t("tpl.valueLabel")}
+                savedColors={savedColors}
+                onSaveColor={saveCustomColor}
+                onRemoveSavedColor={removeSavedColor}
+                savedColorsLabel={t("tpl.savedColorsLabel")}
+                saveColorLabel={t("tpl.saveColorLabel")}
+                colorSavedLabel={t("tpl.colorSavedLabel")}
+                removeSavedColorLabel={t("tpl.removeSavedColorLabel")}
               />
               <ColorField
                 label={t("tpl.accentLabel")}
@@ -530,6 +577,13 @@ export default function TemplateEditor({
                 hueLabel={t("tpl.hueLabel")}
                 saturationLabel={t("tpl.saturationLabel")}
                 valueLabel={t("tpl.valueLabel")}
+                savedColors={savedColors}
+                onSaveColor={saveCustomColor}
+                onRemoveSavedColor={removeSavedColor}
+                savedColorsLabel={t("tpl.savedColorsLabel")}
+                saveColorLabel={t("tpl.saveColorLabel")}
+                colorSavedLabel={t("tpl.colorSavedLabel")}
+                removeSavedColorLabel={t("tpl.removeSavedColorLabel")}
               />
             </div>
           </div>

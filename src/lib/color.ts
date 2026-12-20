@@ -65,6 +65,30 @@ export function formatRgb(rgb: Rgb): string {
   return `${rgb.r}, ${rgb.g}, ${rgb.b}`;
 }
 
+/** Upper bound on a couple's saved custom colours — a palette, not a dump. */
+export const MAX_SAVED_COLORS = 24;
+
+/**
+ * Clean a user-supplied saved-colour list: keep only values that normalize
+ * to "#rrggbb", drop duplicates (first occurrence wins) and cap the size.
+ * Pure — the same normalization runs on the API write path and when the
+ * template editor seeds its state from the stored list.
+ */
+export function normalizeSavedColors(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of input) {
+    if (typeof raw !== "string") continue;
+    const hex = normalizeHex(raw);
+    if (!hex || seen.has(hex)) continue;
+    seen.add(hex);
+    out.push(hex);
+    if (out.length === MAX_SAVED_COLORS) break;
+  }
+  return out;
+}
+
 /** Hue 0-359, saturation/value 0-100 (slider-friendly integers). */
 export interface Hsv {
   h: number;

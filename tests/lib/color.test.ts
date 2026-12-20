@@ -6,6 +6,7 @@ import {
   hsvToHex,
   hsvToRgb,
   normalizeHex,
+  normalizeSavedColors,
   parseRgb,
   rgbToHex,
   rgbToHsv,
@@ -177,5 +178,30 @@ describe("WEDDING_COLOR_SUGGESTIONS", () => {
   it("includes the house defaults so the current colour can be re-picked", () => {
     expect(WEDDING_COLOR_SUGGESTIONS).toContain("#b76e79");
     expect(WEDDING_COLOR_SUGGESTIONS).toContain("#f3efe8");
+  });
+});
+
+describe("normalizeSavedColors", () => {
+  it("normalizes, de-duplicates (first wins) and drops junk", () => {
+    expect(
+      normalizeSavedColors(["#B76E79", "b76e79", " #97A68D ", "red", "#12345", 42, null])
+    ).toEqual(["#b76e79", "#97a68d"]);
+  });
+
+  it("returns [] for non-arrays and empty input", () => {
+    expect(normalizeSavedColors(undefined)).toEqual([]);
+    expect(normalizeSavedColors(null)).toEqual([]);
+    expect(normalizeSavedColors("#b76e79")).toEqual([]);
+    expect(normalizeSavedColors([])).toEqual([]);
+  });
+
+  it("caps the palette at MAX_SAVED_COLORS", () => {
+    const many = Array.from({ length: 40 }, (_, i) =>
+      `#${(i * 37 % 0xffffff).toString(16).padStart(6, "0")}`
+    );
+    const out = normalizeSavedColors(many);
+    expect(out.length).toBeLessThanOrEqual(24);
+    expect(new Set(out).size).toBe(out.length);
+    for (const hex of out) expect(normalizeHex(hex)).toBe(hex);
   });
 });
