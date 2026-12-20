@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   dialCodeForRegion,
+  filterCountryOptions,
   splitPhone,
   joinPhone,
   ensureInternational,
@@ -119,6 +120,45 @@ describe("countryOptions", () => {
   it("keeps the dial code in sync with the map", () => {
     const fr = countryOptions("fr").find((o) => o.iso === "FR");
     expect(fr?.dial).toBe("+33");
+  });
+
+  it("covers the full territory list (not just the old shortlist)", () => {
+    const options = countryOptions("es");
+    expect(options.length).toBeGreaterThan(200);
+    // Regression: Chile was previously mapped to Denmark's +45.
+    expect(options.find((o) => o.iso === "CL")?.dial).toBe("+56");
+    expect(options.find((o) => o.iso === "DK")?.dial).toBe("+45");
+    expect(options.find((o) => o.iso === "JP")?.dial).toBe("+81");
+    expect(options.find((o) => o.iso === "AU")?.dial).toBe("+61");
+  });
+});
+
+describe("filterCountryOptions", () => {
+  const options = countryOptions("es");
+
+  it("returns everything for an empty query", () => {
+    expect(filterCountryOptions(options, "")).toHaveLength(options.length);
+    expect(filterCountryOptions(options, "   ")).toHaveLength(options.length);
+  });
+
+  it("matches by country name, ignoring diacritics and case", () => {
+    expect(filterCountryOptions(options, "espana").map((o) => o.iso)).toContain("ES");
+    expect(filterCountryOptions(options, "ESPANA").map((o) => o.iso)).toContain("ES");
+    expect(filterCountryOptions(options, "méx").map((o) => o.iso)).toContain("MX");
+  });
+
+  it("matches by dial code with or without +", () => {
+    expect(filterCountryOptions(options, "+34").map((o) => o.iso)).toContain("ES");
+    expect(filterCountryOptions(options, "34").map((o) => o.iso)).toContain("ES");
+    expect(filterCountryOptions(options, "+56").map((o) => o.iso)).toEqual(["CL"]);
+  });
+
+  it("matches by ISO code", () => {
+    expect(filterCountryOptions(options, "jp").map((o) => o.iso)).toEqual(["JP"]);
+  });
+
+  it("returns nothing when nothing matches", () => {
+    expect(filterCountryOptions(options, "zzzznope")).toEqual([]);
   });
 });
 

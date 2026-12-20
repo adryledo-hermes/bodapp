@@ -112,6 +112,11 @@ export default function GuestEditForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return;
+    // Same guard as creating: saving without a phone leaves the guest
+    // unable to receive/access the invitation — warn, but allow it.
+    if (!isChild && !phone.trim()) {
+      if (!window.confirm(t("guest.phoneRequiredConfirm"))) return;
+    }
     setError("");
     setSuccess("");
     setLoading(true);
@@ -276,8 +281,9 @@ export default function GuestEditForm({
               onChange={setPhone}
               locale={locale}
               prefixLabel={t("guest.phonePrefix")}
+              searchLabel={t("guest.phoneCountrySearch")}
+              noResultsLabel={t("guest.phoneCountryNone")}
               placeholder="600 000 000"
-              required
             />
           </div>
         )}

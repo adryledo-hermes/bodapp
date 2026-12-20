@@ -147,3 +147,15 @@ describe("mergeCustomTags (checkbox tags + free-text other)", () => {
     ]);
   });
 });
+
+describe("guest rsvpStatus (couple attendance override)", () => {
+  it("accepts each attendance status on a partial update", () => {
+    for (const rsvpStatus of ["pending", "confirmed", "declined"]) {
+      expect(guestSchema.partial().safeParse({ rsvpStatus }).success).toBe(true);
+    }
+  });
+
+  it("rejects an unknown attendance status", () => {
+    expect(guestSchema.partial().safeParse({ rsvpStatus: "maybe" }).success).toBe(false);
+  });
+});

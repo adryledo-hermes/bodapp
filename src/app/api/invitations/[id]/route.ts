@@ -61,6 +61,18 @@ export async function PATCH(req: Request, { params }: Ctx) {
   // (not part of the JSON content), updated independently of content.
   const hasSent = typeof bodyObj.sent === "boolean";
 
+  // An invitation whose guests have no phone number at all can never be
+  // accessed (OTP is phone-gated), so it must not be markable as sent.
+  if (hasSent && bodyObj.sent === true) {
+    const phoneGuests = await prisma.guest.findMany({
+      where: { invitationId: id, weddingId: auth.session.weddingId },
+      select: { phone: true },
+    });
+    if (!phoneGuests.some((g) => (g.phone ?? "").trim().length > 0)) {
+      return NextResponse.json({ error: "no phone guests" }, { status: 400 });
+    }
+  }
+
   const parsed = invitationContentSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "invalid input" }, { status: 400 });

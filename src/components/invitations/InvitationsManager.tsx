@@ -6,6 +6,7 @@ import type { PublicGuest } from "@/lib/invitation-public";
 import { translate, type Locale } from "@/lib/i18n";
 import { buildInvitationUrl } from "@/lib/qr";
 import { ensureInternational } from "@/lib/phone-prefix";
+import { invitationHasPhone } from "@/lib/invitations";
 import InvitationDetail from "./InvitationDetail";
 
 /** A guest selectable for grouping into an invitation. */
@@ -226,6 +227,9 @@ export default function InvitationsManager({
     const target = invitations.find((i) => i.id === id);
     if (!target) return;
     const next = !target.sent;
+    // An invitation with no phone-bearing guest can never be accessed —
+    // marking it sent would be a lie; the card shows why instead.
+    if (next && !invitationHasPhone(target.guests)) return;
     // Optimistic update, then persist; revert on failure.
     setInvitations((prev) =>
       prev.map((i) => (i.id === id ? { ...i, sent: next } : i))
@@ -429,6 +433,26 @@ export default function InvitationsManager({
                 </div>
               )}
               {(() => {
+                // No phone-bearing guest → nobody can pass the OTP gate, so
+                // sending is blocked outright with the reason on the card.
+                if (!invitationHasPhone(inv.guests)) {
+                  return (
+                    <>
+                      <span
+                        aria-disabled="true"
+                        className="mt-4 inline-flex cursor-not-allowed justify-center rounded-lg bg-slate-300 px-3 py-1.5 text-xs font-medium text-white"
+                      >
+                        {t("invman.sendInvitation")}
+                      </span>
+                      <p
+                        role="alert"
+                        className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800"
+                      >
+                        {t("invman.noPhoneMessage")}
+                      </p>
+                    </>
+                  );
+                }
                 const wa = whatsappShareLink(inv);
                 const fallback = slug
                   ? buildInvitationUrl({ baseUrl, slug, invitationId: inv.id })

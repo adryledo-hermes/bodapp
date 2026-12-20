@@ -74,6 +74,12 @@ export default function GuestForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (loading) return; // guard against Enter-key double submit
+    // A guest without a phone can never receive the invitation (OTP access
+    // is phone-gated) — warn, but let the couple save anyway if they insist.
+    // Children are exempt: they have no phone by design.
+    if (!isChild && !phone.trim()) {
+      if (!window.confirm(t("guest.phoneRequiredConfirm"))) return;
+    }
     setError("");
     setFlash("");
     setLoading(true);
@@ -88,7 +94,7 @@ export default function GuestForm({
             contextSelect === "Otro"
               ? contextOther.trim() || null
               : contextSelect || null,
-          phone: isChild ? null : phone,
+          phone: isChild ? null : phone.trim() || null,
           plusOneAllowed,
           plusOneName:
             plusOneAllowed && plusOneName.trim() ? plusOneName.trim() : null,
@@ -233,8 +239,9 @@ export default function GuestForm({
             onChange={setPhone}
             locale={locale}
             prefixLabel={t("guest.phonePrefix")}
+            searchLabel={t("guest.phoneCountrySearch")}
+            noResultsLabel={t("guest.phoneCountryNone")}
             placeholder="600 000 000"
-            required
           />
         )}
 
