@@ -25,9 +25,11 @@ describe("DEFAULT_TEMPLATE", () => {
     expect(DEFAULT_TEMPLATE).toHaveProperty("colors");
   });
 
-  it("colors carries primary and accent strings", () => {
+  it("colors carries the four roles as strings", () => {
     expect(typeof DEFAULT_TEMPLATE.colors.primary).toBe("string");
     expect(typeof DEFAULT_TEMPLATE.colors.accent).toBe("string");
+    expect(typeof DEFAULT_TEMPLATE.colors.background).toBe("string");
+    expect(typeof DEFAULT_TEMPLATE.colors.text).toBe("string");
   });
 
   it("message defaults to empty (names/venue come from Wedding row)", () => {
@@ -66,6 +68,9 @@ describe("normalizeTemplateContent", () => {
     expect(norm.bankHelp).toBe("Contribuye con lo que puedas, ¡gracias!");
     expect(norm.colors.primary).toBe("#112233");
     expect(norm.colors.accent).toBe(DEFAULT_TEMPLATE.colors.accent);
+    // Legacy templates predate the background/text roles: defaults fill in.
+    expect(norm.colors.background).toBe(DEFAULT_TEMPLATE.colors.background);
+    expect(norm.colors.text).toBe(DEFAULT_TEMPLATE.colors.text);
     expect(norm.date).toBe(DEFAULT_TEMPLATE.date);
     expect(norm.sections).toEqual(["Ceremonia", "Banquete"]);
   });

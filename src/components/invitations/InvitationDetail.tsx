@@ -107,6 +107,7 @@ export default function InvitationDetail({
       venue,
       mapUrl: templateMapUrl,
       imageUrl: content.imageUrl || normalizeTemplateContent(templateContent).imageUrl,
+      colors: normalizeTemplateContent(templateContent).colors,
       sections: templateSections,
     },
     invitees: guestList,

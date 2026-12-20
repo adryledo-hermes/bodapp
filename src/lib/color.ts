@@ -239,11 +239,12 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 export interface EnvelopePalette {
-  /** Envelope body / pocket front — a pale tint of the primary. */
+  /** Envelope body / pocket front — the template primary itself, nudged
+   *  only as far as needed so the accent wax/initials stay legible on it. */
   paper: string;
   /** Pocket lower gradient stop (a touch deeper than paper). */
   paperDeep: string;
-  /** Closed flap front — between paper and the mid tint, for definition. */
+  /** Closed flap front — a light tint of the paper, for definition. */
   flap: string;
   /** Rear panel behind the card (seen once the flap is open). */
   back: string;
@@ -255,7 +256,7 @@ export interface EnvelopePalette {
   backdrop: string;
   /** Fold/edge shading tint, used at low opacity. */
   edge: string;
-  /** Sealing wax: a deepened, saturated primary, contrast-checked vs paper. */
+  /** Sealing wax: the accent itself (shaded only for the wax relief). */
   wax: string;
   waxLight: string;
   waxDark: string;
@@ -289,12 +290,24 @@ function deepenForContrast(hex: string, background: string, target: number): str
   return out;
 }
 
+/** Lighten `hex` step by step until it contrasts with `background`. */
+function lightenForContrast(hex: string, background: string, target: number): string {
+  let out = hex;
+  for (let i = 0; i < 16 && contrastRatio(out, background) < target; i++) {
+    const next = scaleHsv(out, 1.18);
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
 /**
- * The full envelope palette for a template's primary/accent pair. Paper is
- * always a light tint of the primary (so the envelope reads as stationery
- * in the template's own hue), the liner/back/card lean on the accent, and
- * the wax is the primary deepened until it stands apart from the paper —
- * complementary by construction, never an arbitrary red or gold.
+ * The full envelope palette for a template's primary/accent pair. The
+ * envelope IS the primary; the wax (and the initials + date printed on
+ * the pocket) ARE the accent. Legibility is bought by nudging the paper
+ * away from the accent — never by altering the accent — deepening it
+ * when the accent is the lighter colour and lightening it when the
+ * accent is darker. The liner/back/card lean on the primary/accent mix.
  */
 export function envelopePaletteFor(
   primaryInput: string,
@@ -303,14 +316,17 @@ export function envelopePaletteFor(
   const primary = normalizeHex(primaryInput) ?? FALLBACK_PRIMARY_HEX;
   const accent = normalizeHex(accentInput) ?? FALLBACK_ACCENT_HEX;
 
-  const paper = mixHex(primary, "#ffffff", 0.16);
+  const paper =
+    contrastRatio(primary, accent) >= 2.7
+      ? primary
+      : relativeLuminance(accent) >= relativeLuminance(primary)
+        ? deepenForContrast(primary, accent, 2.7)
+        : lightenForContrast(primary, accent, 2.7);
   const backdrop = mixHex(accent, "#ffffff", 0.3);
 
-  // Wax: deepen + saturate the primary, then keep deepening until it clearly
-  // separates from the pale paper (a light custom primary would otherwise
-  // produce an invisible seal).
-  const waxBase = scaleHsv(primary, 0.78, 10);
-  const wax = deepenForContrast(waxBase, paper, 2.7);
+  // Wax: the accent verbatim — its light/dark relief shades mix toward
+  // white/black so they stay ordered even for near-white/black accents.
+  const wax = accent;
 
   // Heading ink: readable against the backdrop — deepen first, and if the
   // backdrop itself is dark, lighten instead.
@@ -327,16 +343,16 @@ export function envelopePaletteFor(
 
   return {
     paper,
-    paperDeep: mixHex(primary, "#ffffff", 0.34),
-    flap: mixHex(primary, "#ffffff", 0.24),
+    paperDeep: mixHex(paper, "#000000", 0.82),
+    flap: mixHex(paper, "#ffffff", 0.88),
     back: mixHex(accent, primary, 0.78),
     liner: mixHex(accent, primary, 0.88),
     card: mixHex(accent, "#ffffff", 0.45),
     backdrop,
     edge: mixHex(primary, "#000000", 0.5),
     wax,
-    waxLight: scaleHsv(wax, 1.22),
-    waxDark: scaleHsv(wax, 0.72),
+    waxLight: mixHex(wax, "#ffffff", 0.72),
+    waxDark: mixHex(wax, "#000000", 0.72),
     ink,
   };
 }

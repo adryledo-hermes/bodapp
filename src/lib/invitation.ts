@@ -9,8 +9,15 @@
  */
 
 export interface TemplateColors {
+  /** Buttons + header background, and the envelope's own colour. */
   primary: string;
+  /** Text on the primary (header/buttons), the wax seal, and the
+   *  initials + date printed on the envelope. */
   accent: string;
+  /** The invitation's background. */
+  background: string;
+  /** The rest of the invitation's text. */
+  text: string;
 }
 
 export interface TemplateContent {
@@ -52,7 +59,7 @@ export const DEFAULT_TEMPLATE: TemplateContent = {
   bankAccount: "",
   bankHelp: "",
   sections: [],
-  colors: { primary: "#7A6A5A", accent: "#F3EFE8" },
+  colors: { primary: "#7A6A5A", accent: "#F3EFE8", background: "#FCFAF6", text: "#403B36" },
   imageUrl: null,
 };
 
@@ -99,6 +106,8 @@ export function normalizeTemplateContent(raw: unknown): TemplateContent {
     colors: {
       primary: pickColor("primary", DEFAULT_TEMPLATE.colors.primary),
       accent: pickColor("accent", DEFAULT_TEMPLATE.colors.accent),
+      background: pickColor("background", DEFAULT_TEMPLATE.colors.background),
+      text: pickColor("text", DEFAULT_TEMPLATE.colors.text),
     },
     imageUrl:
       typeof r.imageUrl === "string" && r.imageUrl.trim()

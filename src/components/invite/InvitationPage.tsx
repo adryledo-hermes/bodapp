@@ -18,6 +18,7 @@ import type { GuestDraft } from "./guest-draft";
 
 const FALLBACK_PRIMARY = "#B76E79";
 const FALLBACK_ACCENT = "#F7E7CE";
+const FALLBACK_BACKGROUND = "#FCFAF6";
 
 interface InvitationPageProps {
   view: InvitationView;
@@ -36,6 +37,9 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
   const accent = isValidHexColor(content.colors.accent)
     ? content.colors.accent
     : FALLBACK_ACCENT;
+  const background = isValidHexColor(content.colors.background)
+    ? content.colors.background
+    : FALLBACK_BACKGROUND;
 
   const coupleTitle =
     [content.titleA, content.titleB].filter(Boolean).join(" & ") ||
@@ -85,12 +89,14 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
       accent={accent}
       coupleTitle={coupleTitle}
       cardDate={cardDate}
+      envelopeDate={cardDate}
       locale={locale}
     >
       <main
-        className="min-h-screen bg-[#F3EFE8] px-4 py-10 text-[#403B36] sm:px-6"
+        className="min-h-screen px-4 py-10 sm:px-6"
         style={{
-          background: `linear-gradient(180deg, ${accent} 0%, #F3EFE8 55%, #FCFAF6 100%)`,
+          backgroundColor: background,
+          color: isValidHexColor(content.colors.text) ? content.colors.text : undefined,
         }}
       >
         <div className="mx-auto w-full max-w-2xl">
