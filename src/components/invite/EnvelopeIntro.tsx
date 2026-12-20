@@ -77,6 +77,29 @@ export default function EnvelopeIntro({
   const t = useCallback((key: string) => translate(locale, key), [locale]);
   const palette = envelopePaletteFor(primary, accent);
 
+  // Handmade-paper speckle (fine filter grain + deterministic flecks),
+  // shared by every envelope piece so the texture reads as one sheet.
+  const paperFleckOverlay = (
+    <svg
+      className="pointer-events-none absolute inset-0 h-full w-full"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      aria-hidden
+    >
+      <rect width="100" height="100" filter="url(#paperFlecks)" opacity="0.7" />
+      {PAPER_FLECKS.map((f, i) => (
+        <circle
+          key={i}
+          cx={f.x}
+          cy={f.y}
+          r={f.r}
+          fill={f.light ? "#ffffff" : palette.edge}
+          opacity={f.light ? 0.1 : 0.16}
+        />
+      ))}
+    </svg>
+  );
+
   useEffect(() => {
     return () => {
       timers.current.forEach((id) => window.clearTimeout(id));
@@ -117,8 +140,8 @@ export default function EnvelopeIntro({
   const sealBroken = stage !== "sealed";
   const fragmentsGone = flapOpen; // fragments drop away while the flap opens
 
-  // Couple initials for the wax seal: "María & Pedro" → "M/P" (only when the
-  // names are actually available, and only rendered if legible).
+  // Couple initials printed on the envelope pocket: "María & Pedro" → "M/P"
+  // (only when the names are actually available).
   const coupleInitials = coupleTitle
     .split(/[\s&]+/)
     .filter(Boolean)
@@ -199,6 +222,21 @@ export default function EnvelopeIntro({
                   values="0 0 0 0 0.36  0 0 0 0 0.31  0 0 0 0 0.24  0 0 0 0.14 0"
                 />
               </filter>
+              {/* Fine speckle of handmade paper (dense, randomly oriented) on
+                  top of the softer fibre mottle above. */}
+              <filter id="paperFlecks" x="0" y="0" width="100%" height="100%">
+                <feTurbulence
+                  type="fractalNoise"
+                  baseFrequency="0.9"
+                  numOctaves="2"
+                  seed="4"
+                  stitchTiles="stitch"
+                />
+                <feColorMatrix
+                  type="matrix"
+                  values="0 0 0 0 0.30  0 0 0 0 0.22  0 0 0 0 0.12  0 0 0 0.30 0"
+                />
+              </filter>
             </defs>
           </svg>
 
@@ -232,13 +270,15 @@ export default function EnvelopeIntro({
           >
             {/* z-1: rear panel (liner seen once the flap is open) */}
             <div
-              className="absolute inset-0 z-[1] rounded-md"
+              className="absolute inset-0 z-[1] overflow-hidden rounded-md"
               style={{
                 background: `${stripes}, linear-gradient(160deg, ${palette.liner} 0%, ${palette.back} 100%)`,
                 border: `1px solid ${withAlpha(palette.edge, 0.18)}`,
                 boxShadow: `inset 0 10px 30px ${withAlpha(palette.edge, 0.28)}, 0 1px 0 rgba(255,255,255,.6)`,
               }}
-            />
+            >
+              {paperFleckOverlay}
+            </div>
 
             {/* z-2: invitation card, rises out of the pocket */}
             <div
@@ -328,7 +368,12 @@ export default function EnvelopeIntro({
                   strokeWidth="1.6"
                   vectorEffect="non-scaling-stroke"
                 />
+                {/* soft crinkles in the handmade paper, away from the folds */}
+                <path d="M 18 128 Q 52 118 84 132" fill="none" stroke={withAlpha(palette.edge, 0.16)} strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+                <path d="M 205 122 Q 238 112 272 124" fill="none" stroke={withAlpha(palette.edge, 0.13)} strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+                <path d="M 96 168 Q 132 160 166 170" fill="none" stroke={withAlpha(palette.edge, 0.12)} strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
               </svg>
+              {paperFleckOverlay}
               <svg
                 className="pointer-events-none absolute inset-0 h-full w-full"
                 aria-hidden
@@ -398,6 +443,7 @@ export default function EnvelopeIntro({
                 >
                   <rect width="100%" height="100%" filter="url(#paperFibers)" />
                 </svg>
+                {paperFleckOverlay}
               </div>
               {/* back face (the liner, visible once open) */}
               <div
@@ -442,6 +488,23 @@ export default function EnvelopeIntro({
                     <clipPath id="waxClip-right">
                       <polygon points="70,0 120,0 120,120 66,120 48,82 68,55 50,30" />
                     </clipPath>
+                    <clipPath id="waxClip-blob">
+                      <path d={WAX_BLOB} />
+                    </clipPath>
+                    {/* Mottled, matte grain of poured wax over the gradient. */}
+                    <filter id="waxGrain" x="0" y="0" width="100%" height="100%">
+                      <feTurbulence
+                        type="fractalNoise"
+                        baseFrequency="0.16"
+                        numOctaves="3"
+                        seed="11"
+                        stitchTiles="stitch"
+                      />
+                      <feColorMatrix
+                        type="matrix"
+                        values="0 0 0 0 0.16  0 0 0 0 0.08  0 0 0 0 0.03  0 0 0 0.55 0"
+                      />
+                    </filter>
                   </defs>
                   {(["left", "right"] as const).map((side) => (
                     <g
@@ -450,6 +513,21 @@ export default function EnvelopeIntro({
                       style={fragmentStyle(side)}
                     >
                       <path d={WAX_BLOB} fill="url(#waxGrad)" />
+                      {/* Poured-wax surface: mottled grain + tiny pits/specks,
+                          clipped to the blob and split by the fracture. */}
+                      <g clipPath="url(#waxClip-blob)">
+                        <rect width="120" height="120" filter="url(#waxGrain)" opacity="0.55" />
+                        {WAX_FLECKS.map((f, i) => (
+                          <circle
+                            key={i}
+                            cx={f.x}
+                            cy={f.y}
+                            r={f.r}
+                            fill={f.light ? palette.waxLight : palette.waxDark}
+                            opacity={f.light ? 0.16 : 0.18}
+                          />
+                        ))}
+                      </g>
                       {/* Fracture face: a shaded/struck edge along the split
                           so each piece reads with thickness, not as a
                           printed slice. Clipped to its own fragment. */}
@@ -478,36 +556,26 @@ export default function EnvelopeIntro({
                         opacity="0.1"
                         transform="rotate(-24 46 38)"
                       />
-                      {coupleInitials && (
-                        <>
-                          <text
-                            x="60"
-                            y="73"
-                            textAnchor="middle"
-                            fontFamily="Georgia, serif"
-                            fontStyle="italic"
-                            fontSize="32"
-                            letterSpacing="1"
-                            fill={palette.waxLight}
-                            opacity="0.6"
-                          >
-                            {coupleInitials}
-                          </text>
-                          <text
-                            x="60"
-                            y="71"
-                            textAnchor="middle"
-                            fontFamily="Georgia, serif"
-                            fontStyle="italic"
-                            fontSize="32"
-                            letterSpacing="1"
-                            fill={palette.waxDark}
-                            opacity="0.9"
-                          >
-                            {coupleInitials}
-                          </text>
-                        </>
-                      )}
+                      {/* Botanical sprig stamped into the wax in relief (no
+                          ink): the dark groove sits down-left, the bright
+                          ridge up-right, so the motif reads through light
+                          and shadow alone. Flower head upper-left-of-centre,
+                          one large veined leaf lower-right, and a long
+                          diagonal groove leading away to the lower-left. */}
+                      <g aria-hidden>
+                        <g transform="translate(-1.2 1.7)" fill="none" stroke={palette.waxDark} strokeWidth="3" strokeLinecap="round" opacity="0.85">
+                          {MOTIF_PATHS.map((d, i) => (
+                            <path key={i} d={d} />
+                          ))}
+                          <path d={MOTIF_GROOVE} strokeWidth="4.4" opacity="0.8" />
+                        </g>
+                        <g transform="translate(1.4 -1.4)" fill="none" stroke={palette.waxLight} strokeWidth="2.1" strokeLinecap="round" opacity="0.55">
+                          {MOTIF_PATHS.map((d, i) => (
+                            <path key={i} d={d} />
+                          ))}
+                          <path d={MOTIF_GROOVE} strokeWidth="3" />
+                        </g>
+                      </g>
                     </g>
                   ))}
                 </svg>
@@ -533,6 +601,58 @@ export default function EnvelopeIntro({
     </>
   );
 }
+
+/**
+ * Deterministic fleck fields for the handmade-paper and poured-wax
+ * textures: tiny seeded pseudo-random specks (same on server and
+ * client, so SSR never mismatches), light and dark, no direction.
+ */
+const seededFlecks = (seed: number, count: number, spread: number) => {
+  let s = seed;
+  const rnd = () => {
+    s = (s * 1103515245 + 12345) % 2147483648;
+    return s / 2147483648;
+  };
+  return Array.from({ length: count }, () => ({
+    x: rnd() * spread,
+    y: rnd() * spread,
+    r: 0.35 + rnd() * 1.05,
+    light: rnd() > 0.52,
+  }));
+};
+
+/** Specks over a 0–100 field (the paper fleck overlays' viewBox). */
+const PAPER_FLECKS = seededFlecks(7, 90, 100);
+/** Pits/specks over the wax seal's 0–120 field. */
+const WAX_FLECKS = seededFlecks(23, 42, 120).map((f) => ({ ...f, x: f.x, y: f.y }));
+
+/**
+ * The wax sprig, in the seal's 120×120 field: a hand-stamped flower head
+ * (six unequal pointed petals radiating from a knot) upper-left, one
+ * large pointed-oval leaf with a raised central vein lower-right, and
+ * the faint stem joining them. Stroke-only — rendered twice, offset
+ * dark/light, so it reads as embossed relief in the wax tone itself.
+ */
+const MOTIF_PATHS: string[] = [
+  // Flower petals (unequal, radiating from the knot at ~52,44)
+  "M52 44 Q64 26 71 15 Q60 28 55 41", // NNE, longest
+  "M50 42 Q38 30 33 20 Q44 28 53 39", // WNW, long and narrow
+  "M56 42 Q74 34 88 35 Q72 44 58 46", // E
+  "M57 47 Q74 52 86 61 Q70 60 58 52", // SE, smaller
+  "M51 48 Q38 56 27 55 Q40 48 50 45", // W
+  "M54 49 Q46 62 36 70 Q48 62 55 53", // SSW, merging toward the stem
+  // Large leaf, centre-right below the flower
+  "M64 66 C84 60 103 72 104 87 C105 101 90 110 74 106 C61 103 55 84 64 66 Z",
+  // Leaf veins: central NW→SE vein + two faint branches
+  "M67 70 Q83 82 98 90",
+  "M79 79 Q87 76 95 81",
+  "M85 87 Q93 85 100 90",
+  // Faint stem from flower base to the leaf's tip
+  "M56 52 Q60 60 64 66",
+];
+
+/** The long diagonal groove leading from the motif to the lower-left. */
+const MOTIF_GROOVE = "M-4 44 L62 98";
 
 /**
  * Irregular wax-blob outline: a smooth closed curve through twelve points

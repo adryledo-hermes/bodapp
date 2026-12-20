@@ -108,4 +108,22 @@ describe("envelope opening: template colour integration", () => {
     expect(intro).toContain("{envelopeDate}");
     expect(intro).toContain("style={{ color: accent }}");
   });
+
+  it("stamps a botanical sprig in the wax instead of the initials", () => {
+    // The wax carries an embossed flower + veined leaf motif (dark groove
+    // offset down-left, bright ridge up-right) — no text in the seal.
+    expect(intro).not.toContain("<text");
+    expect(intro).toContain("MOTIF_PATHS");
+    expect(intro).toContain("MOTIF_GROOVE");
+    expect(intro).toContain('transform="translate(-1.2 1.7)"');
+    expect(intro).toContain('transform="translate(1.4 -1.4)"');
+  });
+
+  it("textures the envelope paper and the poured wax", () => {
+    expect(intro).toContain('id="paperFlecks"');
+    expect(intro).toContain('id="waxGrain"');
+    expect(intro).toContain("PAPER_FLECKS");
+    expect(intro).toContain("WAX_FLECKS");
+    expect(intro.match(/\{paperFleckOverlay\}/g)).toHaveLength(3);
+  });
 });
