@@ -119,6 +119,8 @@ export default function InvitationSheet({
 
   const setStatusAndExpand = useCallback(
     (id: string, status: GuestDraft["rsvpStatus"]) => {
+      // A changed answer invalidates any previous save result.
+      setMessage(null);
       updateGuest(id, {
         // Clicking the already-active button resets it to pending.
         rsvpStatus: status === drafts[id]?.rsvpStatus ? "pending" : status,
@@ -131,11 +133,29 @@ export default function InvitationSheet({
     [updateGuest, drafts]
   );
 
+  // Saving is gated on attendance: every guest must have answered the
+  // attendance question (confirmed or declined) — a "pending" guest has not
+  // confirmed attendance yet, so there is nothing saveable for them.
   const hasPending = Object.values(drafts).some((d) => d.rsvpStatus === "pending");
+
+  function scrollToPendingAttendance() {
+    const targetId = [...adults, ...children].find(
+      (g) => drafts[g.id]?.rsvpStatus === "pending"
+    )?.id;
+    document
+      .getElementById(targetId ? `guest-attendance-${targetId}` : "rsvp-section")
+      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!onSubmit || hasPending) return;
+    if (!onSubmit) return;
+    if (hasPending) {
+      // Don't save silently: show the red banner (already rendered while
+      // anyone is pending) and take the guest to the attendance buttons.
+      scrollToPendingAttendance();
+      return;
+    }
     setSubmitting(true);
     setMessage(null);
     try {
@@ -333,7 +353,11 @@ export default function InvitationSheet({
         )}
 
         {sec("rsvp", (
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form
+            onSubmit={handleSubmit}
+            id="rsvp-section"
+            className="scroll-mt-4 space-y-5"
+          >
             <h2 className="text-lg font-semibold text-slate-900">{t("inv.confirmTitle")}</h2>
 
             {adults.length > 0 && (
@@ -343,19 +367,24 @@ export default function InvitationSheet({
                 </p>
                 <div className="space-y-2">
                   {adults.map((g) => (
-                    <GuestCard
+                    <div
                       key={g.id}
-                      g={g}
-                      draft={drafts[g.id] ?? initDraft(g, genres)}
-                      primary={primary}
-                      isExpanded={expandedGuests.has(g.id)}
-                      onToggle={toggleExpand}
-                      onStatusChange={setStatusAndExpand}
-                      onUpdate={updateGuest}
-                      t={t}
-                      showAccommodation={isSectionVisible(content.sections, "accommodationQuestion")}
-                      genres={genres}
-                    />
+                      id={`guest-attendance-${g.id}`}
+                      className="scroll-mt-4"
+                    >
+                      <GuestCard
+                        g={g}
+                        draft={drafts[g.id] ?? initDraft(g, genres)}
+                        primary={primary}
+                        isExpanded={expandedGuests.has(g.id)}
+                        onToggle={toggleExpand}
+                        onStatusChange={setStatusAndExpand}
+                        onUpdate={updateGuest}
+                        t={t}
+                        showAccommodation={isSectionVisible(content.sections, "accommodationQuestion")}
+                        genres={genres}
+                      />
+                    </div>
                   ))}
                 </div>
               </div>
@@ -368,26 +397,47 @@ export default function InvitationSheet({
                 </p>
                 <div className="space-y-2">
                   {children.map((g) => (
-                    <GuestCard
+                    <div
                       key={g.id}
-                      g={g}
-                      draft={drafts[g.id] ?? initDraft(g, genres)}
-                      primary={primary}
-                      isExpanded={expandedGuests.has(g.id)}
-                      onToggle={toggleExpand}
-                      onStatusChange={setStatusAndExpand}
-                      onUpdate={updateGuest}
-                      t={t}
-                      showAccommodation={isSectionVisible(content.sections, "accommodationQuestion")}
-                      genres={genres}
-                    />
+                      id={`guest-attendance-${g.id}`}
+                      className="scroll-mt-4"
+                    >
+                      <GuestCard
+                        g={g}
+                        draft={drafts[g.id] ?? initDraft(g, genres)}
+                        primary={primary}
+                        isExpanded={expandedGuests.has(g.id)}
+                        onToggle={toggleExpand}
+                        onStatusChange={setStatusAndExpand}
+                        onUpdate={updateGuest}
+                        t={t}
+                        showAccommodation={isSectionVisible(content.sections, "accommodationQuestion")}
+                        genres={genres}
+                      />
+                    </div>
                   ))}
                 </div>
               </div>
             )}
 
+            {hasPending && (
+              <div
+                role="alert"
+                className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-center text-sm font-semibold text-red-700"
+              >
+                {t("inv.pendingHint")}
+              </div>
+            )}
+
             {message && (
-              <p className={`text-sm ${message.kind === "success" ? "text-green-700" : "text-red-600"}`}>
+              <p
+                role={message.kind === "success" ? "status" : "alert"}
+                className={`rounded-xl border px-4 py-3 text-center text-sm font-semibold ${
+                  message.kind === "success"
+                    ? "border-green-300 bg-green-50 text-green-800"
+                    : "border-red-300 bg-red-50 text-red-700"
+                }`}
+              >
                 {message.text}
               </p>
             )}
@@ -395,14 +445,14 @@ export default function InvitationSheet({
             <button
               type={onSubmit ? "submit" : "button"}
               disabled={submitting}
-              className="tap-min w-full rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+              aria-disabled={hasPending || submitting}
+              className={`tap-min w-full rounded-xl py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50 ${
+                hasPending ? "cursor-not-allowed opacity-50" : ""
+              }`}
               style={{ backgroundColor: primary }}
             >
               {submitting ? t("inv.saving") : t("inv.saveResponse")}
             </button>
-            {hasPending && (
-              <p className="text-center text-xs text-slate-500">{t("inv.pendingHint")}</p>
-            )}
           </form>
         ))}
 
