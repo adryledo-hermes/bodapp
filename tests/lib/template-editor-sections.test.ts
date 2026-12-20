@@ -96,6 +96,35 @@ describe("invitation preview fidelity", () => {
     expect(detail).toContain("templateMapUrl");
   });
 
+  it("renders the map inside the directions section, not after accommodation", () => {
+    const directionsBodyAt = sheet.indexOf("const directionsBody");
+    expect(directionsBodyAt).toBeGreaterThan(-1);
+    const body = sheet.slice(directionsBodyAt, sheet.indexOf("return (", directionsBodyAt));
+    expect(body).toContain("{mapNode}");
+    expect(body).toContain("{directionsNode}");
+    // And the section gate wraps that combined body.
+    expect(sheet).toContain('sec("directions", directionsBody)');
+    expect(sheet).not.toContain("{mapNode}\n          </div>");
+  });
+
+  it("renders date, time and venue in the countdown's serif font", () => {
+    expect(sheet).toContain('detail(t("inv.dateLabel"), content.date, true)');
+    expect(sheet).toContain('detail(t("inv.timeLabel"), content.time, true)');
+    expect(sheet).toContain('detail(t("inv.venueLabel"), content.venue, true)');
+    expect(sheet).toContain('className="inv-serif');
+  });
+
+  it("shows the editable bank-help text under the account, with the i18n default as fallback", () => {
+    expect(sheet).toContain('content.bankHelp?.trim() ? content.bankHelp : t("inv.bankHelp")');
+    expect(editor).toContain('id="bankHelp"');
+    expect(editor).toContain("bankHelp: draft.bankHelp");
+  });
+
+  it("lets the couple rename the template being edited", () => {
+    expect(editor).toContain('id="template-name"');
+    expect(editor).toContain("name: name.trim() || undefined");
+  });
+
   it("never lets the whitelist reach zero", () => {
     // An empty list means "show everything" on the public page, so removing
     // the last section would silently un-hide the whole invitation.

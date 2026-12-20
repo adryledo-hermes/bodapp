@@ -20,6 +20,7 @@ describe("DEFAULT_TEMPLATE", () => {
     expect(DEFAULT_TEMPLATE).toHaveProperty("venue");
     expect(DEFAULT_TEMPLATE).toHaveProperty("dressCode");
     expect(DEFAULT_TEMPLATE).toHaveProperty("bankAccount");
+    expect(DEFAULT_TEMPLATE).toHaveProperty("bankHelp");
     expect(DEFAULT_TEMPLATE).toHaveProperty("sections");
     expect(DEFAULT_TEMPLATE).toHaveProperty("colors");
   });
@@ -53,6 +54,7 @@ describe("normalizeTemplateContent", () => {
   it("does not clobber set values", () => {
     const norm = normalizeTemplateContent({
       titleA: "Ana",
+      bankHelp: "Contribuye con lo que puedas, ¡gracias!",
       titleB: "Luis",
       message: "¡Venid!",
       colors: { primary: "#112233" },
@@ -61,6 +63,7 @@ describe("normalizeTemplateContent", () => {
     expect(norm.titleA).toBe("Ana");
     expect(norm.titleB).toBe("Luis");
     expect(norm.message).toBe("¡Venid!");
+    expect(norm.bankHelp).toBe("Contribuye con lo que puedas, ¡gracias!");
     expect(norm.colors.primary).toBe("#112233");
     expect(norm.colors.accent).toBe(DEFAULT_TEMPLATE.colors.accent);
     expect(norm.date).toBe(DEFAULT_TEMPLATE.date);
