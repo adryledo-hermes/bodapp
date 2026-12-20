@@ -43,11 +43,21 @@ describe("colour field: suggestions + derived HSV sliders", () => {
   });
 
   it("derives every slider's value from the current colour", () => {
-    expect(field).toContain("const hsv = rgbToHsv(rgb);");
+    expect(field).toContain("const derivedHsv = rgbToHsv(rgb);");
     expect(field).toContain("value={hsv.h}");
     expect(field).toContain("value={hsv.s}");
     expect(field).toContain("value={hsv.v}");
-    expect(field).toContain("hsvToHex(partial.h ?? hsv.h");
+    // Displayed HSV = slider working state, falling back to the derived one.
+    expect(field).toContain("const hsv = hsvOverride ?? derivedHsv;");
+  });
+
+  it("keeps untouched channels exact while sliding (no hex round-trip)", () => {
+    expect(field).toContain("withHsvChannel(hsv, partial)");
+    expect(field).toContain("setHsvOverride(next)");
+    expect(field).toContain("ownHexRef.current = nextHex");
+    // An external colour change drops the override back to derived values.
+    expect(field).toContain("hex !== ownHexRef.current");
+    expect(field).toContain("setHsvOverride(null)");
   });
 
   it("offers the curated wedding suggestions", () => {
