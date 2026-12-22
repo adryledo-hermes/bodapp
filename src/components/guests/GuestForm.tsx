@@ -169,7 +169,7 @@ export default function GuestForm({
             className="mb-1 block text-sm font-medium text-slate-700"
             htmlFor="guestFullName"
           >
-            {t("guest.fullName")} *
+            {t("guest.nickname")} *
           </label>
           <input
             id="guestFullName"
@@ -180,6 +180,7 @@ export default function GuestForm({
             autoComplete="off"
             required
           />
+          <p className="mt-1 text-xs text-slate-400">{t("guest.nicknameHint")}</p>
         </div>
 
         <div>
@@ -187,7 +188,7 @@ export default function GuestForm({
             className="mb-1 block text-sm font-medium text-slate-700"
             htmlFor="guestAlias"
           >
-            {t("guest.alias")}
+            {t("guest.invitationName")}
           </label>
           <input
             id="guestAlias"
@@ -197,6 +198,7 @@ export default function GuestForm({
             className={inputClassName}
             autoComplete="off"
           />
+          <p className="mt-1 text-xs text-slate-400">{t("guest.invitationNameHint")}</p>
         </div>
 
         <div>

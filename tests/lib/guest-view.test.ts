@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { filterGuests, type GuestCardData } from "../../src/lib/guest-view";
+import {
+  filterGuests,
+  matchesGuestSearch,
+  type GuestCardData,
+} from "../../src/lib/guest-view";
 
 function makeGuest(overrides: Partial<GuestCardData> = {}): GuestCardData {
   return {
@@ -165,5 +169,24 @@ describe("filterGuests — allergy status", () => {
 
   it("an empty status keeps everyone", () => {
     expect(ids({ allergyStatus: "" })).toHaveLength(rows.length);
+  });
+});
+
+describe("matchesGuestSearch", () => {
+  const guest = { fullName: "Mari", alias: "María García" };
+
+  it("matches the nickname diacritic-insensitively", () => {
+    expect(matchesGuestSearch(guest, "mari")).toBe(true);
+  });
+
+  it("matches the name in invitation", () => {
+    expect(matchesGuestSearch(guest, "garcía")).toBe(true);
+    expect(matchesGuestSearch(guest, "GARCIA")).toBe(true);
+  });
+
+  it("matches everyone for an empty term and no one for a miss", () => {
+    expect(matchesGuestSearch(guest, "")).toBe(true);
+    expect(matchesGuestSearch(guest, "pedro")).toBe(false);
+    expect(matchesGuestSearch({ fullName: "Solo", alias: null }, "solo")).toBe(true);
   });
 });

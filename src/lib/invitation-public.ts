@@ -39,6 +39,11 @@ export interface InviteeGuest {
 /** The redacted guest plate — only what the invitee themselves may see. */
 export interface PublicGuest {
   id: string;
+  /**
+   * The name AS SHOWN on the invitation: the guest's "name in invitation"
+   * (`alias`) when filled in, otherwise their nickname (`fullName`, which is
+   * couple-only and never sent to the client when an invitation name exists).
+   */
   fullName: string;
   alias: string | null;
   isChild: boolean;
@@ -76,7 +81,7 @@ const SAFE_KEYS: (keyof PublicGuest)[] = [
 export function publicPlateOf(g: InviteeGuest): PublicGuest {
   const plate: PublicGuest = {
     id: g.id,
-    fullName: g.fullName,
+    fullName: invitationNameOf(g),
     alias: g.alias,
     isChild: g.isChild ?? false,
     allergies: Array.isArray(g.allergies) ? g.allergies : [],
@@ -92,6 +97,19 @@ export function publicPlateOf(g: InviteeGuest): PublicGuest {
     if (!SAFE_KEYS.includes(key)) delete plate[key];
   }
   return plate;
+}
+
+/**
+ * The name shown for a guest ON the invitation: their "name in invitation"
+ * (`alias`) when filled in, otherwise their nickname (`fullName`) — the
+ * nickname is couple-only panel vocabulary, so it only reaches the public
+ * page through this fallback.
+ */
+export function invitationNameOf(g: {
+  fullName: string;
+  alias: string | null;
+}): string {
+  return g.alias?.trim() ? g.alias.trim() : g.fullName;
 }
 
 /** The couple's public identity. */
