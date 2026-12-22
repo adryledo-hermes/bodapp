@@ -223,27 +223,29 @@ export default function GuestEditForm({
 
         {/* Fields */}
         <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="ef-name">
-          {t("guest.fullName")} *
+          {t("guest.nickname")} *
         </label>
         <input
           id="ef-name"
           type="text"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
-          className={`mb-4 ${inputClassName}`}
+          className={`mb-1 ${inputClassName}`}
           required
         />
+        <p className="mb-4 text-xs text-slate-400">{t("guest.nicknameHint")}</p>
 
         <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="ef-alias">
-          {t("guest.alias")}
+          {t("guest.invitationName")}
         </label>
         <input
           id="ef-alias"
           type="text"
           value={alias}
           onChange={(e) => setAlias(e.target.value)}
-          className={`mb-4 ${inputClassName}`}
+          className={`mb-1 ${inputClassName}`}
         />
+        <p className="mb-4 text-xs text-slate-400">{t("guest.invitationNameHint")}</p>
 
         <label className="mb-1 block text-sm font-medium text-slate-700" htmlFor="ef-rel">
           {t("guest.relationshipContext")}

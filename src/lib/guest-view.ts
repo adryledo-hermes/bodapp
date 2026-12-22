@@ -64,12 +64,25 @@ function normalize(s: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-function matchesSearch(g: GuestCardData, term: string): boolean {
+/**
+ * Whether a search term matches a guest's nickname (`fullName`) or "name in
+ * invitation" (`alias`), diacritic- and case-insensitively. An empty term
+ * matches everyone. Exported for the invitation create form, whose options
+ * carry only those two name fields.
+ */
+export function matchesGuestSearch(
+  g: { fullName: string; alias: string | null },
+  term: string,
+): boolean {
   const q = normalize(term);
   if (!q) return true;
   const name = normalize(g.fullName);
   const alias = normalize(g.alias ?? "");
   return name.includes(q) || alias.includes(q);
+}
+
+function matchesSearch(g: GuestCardData, term: string): boolean {
+  return matchesGuestSearch(g, term);
 }
 
 function matchesRsvp(g: GuestCardData, status: string): boolean {

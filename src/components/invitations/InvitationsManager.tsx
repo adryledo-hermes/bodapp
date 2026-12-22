@@ -7,6 +7,7 @@ import { translate, type Locale } from "@/lib/i18n";
 import { buildInvitationUrl } from "@/lib/qr";
 import { ensureInternational } from "@/lib/phone-prefix";
 import { invitationHasPhone } from "@/lib/invitations";
+import { matchesGuestSearch } from "@/lib/guest-view";
 import { invitationTextDiffers } from "@/lib/invitation-sync";
 import type { TemplateContent } from "@/lib/invitation";
 import InvitationDetail from "./InvitationDetail";
@@ -95,6 +96,8 @@ export default function InvitationsManager({
   );
   const [newTemplateId, setNewTemplateId] = useState(templates[0]?.id ?? "");
   const [templateNotice, setTemplateNotice] = useState("");
+  const [guestSearch, setGuestSearch] = useState("");
+  const filteredGuests = guests.filter((g) => matchesGuestSearch(g, guestSearch));
 
   async function changeTemplate(invitationId: string, templateId: string) {
     setTemplateNotice("");
@@ -219,6 +222,7 @@ export default function InvitationsManager({
       }
       setTitle("");
       setSelected(new Set());
+      setGuestSearch("");
       setShowForm(false);
       const createdTemplateId =
         (data.invitation.templateId as string | undefined) ?? newTemplateId ?? null;
@@ -342,8 +346,20 @@ export default function InvitationsManager({
             {guests.length === 0 ? (
               <p className="text-sm text-slate-400">{t("invman.noGuests")}</p>
             ) : (
+              <>
+                <input
+                  type="search"
+                  value={guestSearch}
+                  onChange={(e) => setGuestSearch(e.target.value)}
+                  className={`${inputClassName} mb-2`}
+                  placeholder={t("invman.guestSearch")}
+                  aria-label={t("invman.guestSearch")}
+                />
+                {filteredGuests.length === 0 ? (
+                  <p className="text-sm text-slate-400">{t("invman.noGuestMatches")}</p>
+                ) : (
               <div className="grid max-h-64 gap-1.5 overflow-y-auto rounded-xl border border-slate-200 p-2 sm:grid-cols-2">
-                {guests.map((g) => {
+                {filteredGuests.map((g) => {
                   const checked = selected.has(g.id);
                   const alreadyInvited = g.invitationId !== null;
                   return (
@@ -379,6 +395,8 @@ export default function InvitationsManager({
                   );
                 })}
               </div>
+                )}
+              </>
             )}
           </div>
 

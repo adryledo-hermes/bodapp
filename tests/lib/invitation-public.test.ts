@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildInvitationView,
+  invitationNameOf,
   publicPlateOf,
   type InviteeGuest,
 } from "../../src/lib/invitation-public";
@@ -43,6 +44,34 @@ describe("publicPlateOf", () => {
     expect(publicPlateOf(sampleGuest({ needsAccommodation: false })).needsAccommodation).toBe(false);
     // Missing answer (older rows / fixtures) → null, never undefined.
     expect(publicPlateOf(baseGuest).needsAccommodation).toBeNull();
+  });
+
+  it("shows the name in invitation, never the couple-only nickname", () => {
+    const plate = publicPlateOf(
+      sampleGuest({ fullName: "Mari", alias: "María García" }),
+    );
+    expect(plate.fullName).toBe("María García");
+    expect(plate.fullName).not.toBe("Mari");
+  });
+
+  it("falls back to the nickname when no name in invitation is filled", () => {
+    expect(publicPlateOf(baseGuest).fullName).toBe("Ana García");
+    expect(
+      publicPlateOf(sampleGuest({ fullName: "Mari", alias: "  " })).fullName,
+    ).toBe("Mari");
+  });
+});
+
+describe("invitationNameOf", () => {
+  it("prefers the trimmed invitation name over the nickname", () => {
+    expect(invitationNameOf({ fullName: "Mari", alias: " María García " })).toBe(
+      "María García",
+    );
+  });
+
+  it("falls back to the nickname for null/blank invitation names", () => {
+    expect(invitationNameOf({ fullName: "Mari", alias: null })).toBe("Mari");
+    expect(invitationNameOf({ fullName: "Mari", alias: "" })).toBe("Mari");
   });
 });
 
