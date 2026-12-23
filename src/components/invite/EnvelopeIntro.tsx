@@ -16,15 +16,20 @@ import { translate, type Locale } from "@/lib/i18n";
  * clears the pocket) · pocket z3 · flap z4→z1 (swapped as it passes
  * edge-on) · seal z5.
  *
- * Sequence from the tap (~3.4s total, unhurried and overlapping):
- *     0ms  wax fractures cleanly into two bevelled pieces (460ms)
- *   480ms  fragments drift away as the flap unfolds 180° (900ms,
- *          z-index swaps 4→1 at ~90°, 930ms)
- *  1300ms  the invitation card glides smoothly out of the pocket (950ms)
- *  2150ms  the opened envelope recedes downward while the invitation
- *          expands smoothly to fill the entire viewport (1000ms)
- *  2750ms  the full invitation cross-dissolves seamlessly in place (650ms)
- *  3400ms  overlay unmounts and focus moves to the invitation
+ * ONE continuous motion (no discrete stages, no separate effects): a
+ * single rAF-driven progress value (0→1 over ~4.2s) feeds every element
+ * through overlapping smoothstep windows, so each movement starts before
+ * the previous one ends and the velocity carries through:
+ *     0.00–0.11  wax fractures into two bevelled pieces
+ *     0.08–0.34  fragments drift away as the flap unfolds 180°
+ *                (z-index swaps 4→1 as it passes edge-on)
+ *     0.30–0.54  invitation card glides out of the pocket
+ *     0.46–0.92  envelope recedes/fades as one while the card zooms to
+ *                fill the whole viewport (camera push-in, starting while
+ *                the card is still rising out of the pocket)
+ *     0.80–1.00  real invitation cross-dissolves in place as the zoom
+ *                lands — the sequence ends INSIDE the invitation page
+ *  at 1.00      overlay unmounts and focus moves to the invitation
  *
  * Reduced motion collapses this to a short fade; no-JS (see the noscript
  * style at the bottom) skips the envelope entirely.
@@ -45,26 +50,18 @@ interface EnvelopeIntroProps {
   children: React.ReactNode;
 }
 
-type Stage =
-  | "sealed"
-  | "broken" //      0ms  seal fractures into two pieces
-  | "flap" //      480ms  flap unfolding (900ms), fragments drifting away
-  | "flapBehind" // 930ms flap past ~90° → z-index 4→1
-  | "rising" //   1300ms  card gliding out of the pocket (950ms)
-  | "expanding" // 2150ms envelope recedes; card expands to fill the viewport
-  | "revealing" // 2750ms real invitation cross-dissolves seamlessly in place
-  | "open"; //    3400ms  overlay unmounted, invitation interactive
-
-const FLAP_HALF_MS = 450; // halfway through the 900ms rotation when z-index swaps
-const TIMELINE: Array<[number, Stage]> = [
-  [480, "flap"],
-  [480 + FLAP_HALF_MS, "flapBehind"],
-  [1300, "rising"],
-  [2150, "expanding"],
-  [2750, "revealing"],
-  [3400, "open"],
-];
+/** Total opening duration: every motion is a window of this one timeline. */
+const OPEN_DURATION_MS = 4200;
 const REDUCED_OPEN_MS = 220;
+
+/** Smoothstep over a window [a, b] of the global progress — the single
+ *  easing every element shares, so motions overlap instead of queueing. */
+function seg(t: number, a: number, b: number): number {
+  const x = Math.min(1, Math.max(0, (t - a) / (b - a)));
+  return x * x * (3 - 2 * x);
+}
+const lerp = (from: number, to: number, k: number) => from + (to - from) * k;
+const num = (v: number) => Number(v.toFixed(3));
 
 export default function EnvelopeIntro({
   primary,
@@ -76,9 +73,11 @@ export default function EnvelopeIntro({
   locale,
   children,
 }: EnvelopeIntroProps) {
-  const [stage, setStage] = useState<Stage>("sealed");
+  const [progress, setProgress] = useState(0); // 0 sealed → 1 open (one timeline)
+  const [isOpen, setIsOpen] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
-  const timers = useRef<number[]>([]);
+  const rafId = useRef<number | null>(null);
+  const startedAt = useRef(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const t = useCallback((key: string) => translate(locale, key), [locale]);
   const palette = envelopePaletteFor(primary, accent);
@@ -100,13 +99,26 @@ export default function EnvelopeIntro({
 
   useEffect(() => {
     return () => {
-      timers.current.forEach((id) => window.clearTimeout(id));
+      if (rafId.current !== null) window.cancelAnimationFrame(rafId.current);
     };
   }, []);
 
-  const isOpen = stage === "open";
-  const isExpanding = stage === "expanding" || stage === "revealing";
-  const isRevealing = stage === "revealing";
+  // Every animated value derives from the ONE progress timeline. Windows
+  // overlap deliberately: the flap starts before the crack settles, the
+  // card rises before the flap lands, the zoom begins before the rise
+  // ends, and the invitation fades in while the zoom is still landing.
+  const crack = seg(progress, 0, 0.11);
+  const drift = seg(progress, 0.1, 0.26);
+  const flapK = seg(progress, 0.08, 0.34);
+  const flapAngle = 180 * flapK;
+  const flapBehind = flapAngle > 90;
+  const rise = seg(progress, 0.3, 0.54);
+  const zoom = seg(progress, 0.46, 0.92);
+  const recede = seg(progress, 0.48, 0.72);
+  const reveal = seg(progress, 0.8, 1);
+  const sealBroken = progress > 0;
+  const envOpacity = 1 - recede;
+  const envShift = `translateY(${num(34 * recede)}%) scale(${num(lerp(1, 0.94, recede))})`;
 
   // Move focus to the invitation once revealed so keyboard/AT users land on
   // the content, not on the (now unmounted) seal button.
@@ -115,7 +127,7 @@ export default function EnvelopeIntro({
   }, [isOpen]);
 
   const handleTap = useCallback(() => {
-    if (stage !== "sealed") return; // rapid taps cannot restart the sequence
+    if (progress > 0) return; // rapid taps cannot restart the sequence
 
     // Reduced motion: keep the seal interaction, replace the choreography
     // with a short fade straight to the invitation.
@@ -124,29 +136,28 @@ export default function EnvelopeIntro({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       setReducedMotion(true);
-      setStage("revealing");
-      timers.current.push(window.setTimeout(() => setStage("open"), REDUCED_OPEN_MS));
+      setProgress(1);
+      window.setTimeout(() => setIsOpen(true), REDUCED_OPEN_MS);
       return;
     }
 
-    setStage("broken");
-    for (const [ms, next] of TIMELINE) {
-      timers.current.push(window.setTimeout(() => setStage(next), ms));
-    }
-  }, [stage]);
+    // ONE continuous timeline driven by rAF — no stage timers, so the
+    // motions below overlap and blend instead of running one by one.
+    startedAt.current = performance.now();
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - startedAt.current) / OPEN_DURATION_MS);
+      setProgress(p);
+      if (p < 1) {
+        rafId.current = window.requestAnimationFrame(tick);
+      } else {
+        rafId.current = null;
+        setIsOpen(true);
+      }
+    };
+    rafId.current = window.requestAnimationFrame(tick);
+  }, [progress]);
 
-  const flapOpen =
-    stage === "flap" ||
-    stage === "flapBehind" ||
-    stage === "rising" ||
-    isExpanding;
-  const flapBehind =
-    stage === "flapBehind" ||
-    stage === "rising" ||
-    isExpanding;
-  const cardUp = stage === "rising" || isExpanding;
-  const sealBroken = stage !== "sealed";
-  const fragmentsGone = flapOpen; // fragments drift away while the flap opens
+  const flapOpenK = flapK; // 0 sealed → 1 fully unfolded
 
   // Couple initials printed on the envelope pocket: "María & Pedro" → "M/P"
   // (only when the names are actually available).
@@ -159,43 +170,38 @@ export default function EnvelopeIntro({
 
   const fragmentStyle = (side: "left" | "right"): React.CSSProperties => {
     const dir = side === "left" ? -1 : 1;
-    const base: React.CSSProperties = {
+    // Crack separates the halves along the fracture; drift then carries
+    // them away while the flap is still unfolding — no CSS transition,
+    // the rAF timeline already eases every value.
+    const x = lerp(6.5 * crack, 16, drift);
+    const y = lerp(2.5 * crack, 16, drift);
+    const rot = lerp(-5 * crack, -13, drift);
+    return {
       transformBox: "fill-box",
       transformOrigin: side === "left" ? "85% 50%" : "15% 50%",
       filter: `drop-shadow(1.5px 2.5px 2.5px ${withAlpha(palette.edge, 0.34)})`,
-      transition:
-        "transform 460ms cubic-bezier(0.22, 0.8, 0.3, 1), opacity 480ms ease-in-out",
-    };
-    if (stage === "sealed") return { ...base, transform: "none", opacity: 1 };
-    if (fragmentsGone) {
-      return {
-        ...base,
-        transform: `translate(${dir * 16}px, 16px) rotate(${dir * -13}deg)`,
-        opacity: 0,
-      };
-    }
-    // Cracked: the two halves separate along the irregular fracture line
-    // with translation dominating so the split stays an even gap.
-    return {
-      ...base,
-      transform: `translate(${dir * 6.5}px, 2.5px) rotate(${dir * -5}deg)`,
-      opacity: 1,
+      transform:
+        progress === 0
+          ? "none"
+          : `translate(${num(dir * x)}px, ${num(y)}px) rotate(${num(dir * rot)}deg)`,
+      opacity: 1 - drift,
     };
   };
 
   const stripes = `repeating-linear-gradient(45deg, ${withAlpha(palette.edge, 0.14)} 0px, ${withAlpha(palette.edge, 0.14)} 1px, transparent 1px, transparent 11px)`;
 
-  const contentVisible = isOpen || isExpanding;
+  const contentVisible = isOpen || progress > 0;
   const contentStyle: React.CSSProperties = isOpen
     ? {}
     : !contentVisible
       ? { display: "none" }
       : {
-          opacity: isRevealing ? 1 : 0,
-          transform: isRevealing || reducedMotion ? "translateY(0)" : "translateY(10px)",
-          transition: reducedMotion
-            ? `opacity ${REDUCED_OPEN_MS}ms ease-out`
-            : "opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), transform 650ms cubic-bezier(0.22, 1, 0.36, 1)",
+          // Fades in DURING the zoom's landing (reveal window 0.80–1.00),
+          // so the camera push ends inside the real invitation.
+          opacity: num(reveal),
+          transform: reducedMotion
+            ? "translateY(0)"
+            : `translateY(${num(12 * (1 - reveal))}px)`,
         };
 
   return (
@@ -219,11 +225,10 @@ export default function EnvelopeIntro({
           className="fixed inset-0 z-40 flex flex-col items-center justify-center overflow-hidden px-5 select-none"
           style={{
             background: `radial-gradient(circle at 50% 24%, ${mixHex(palette.backdrop, "#ffffff", 0.72)} 0%, ${palette.backdrop} 60%, ${mixHex(palette.backdrop, palette.edge, 0.84)} 100%)`,
-            opacity: isRevealing ? 0 : 1,
-            transition: reducedMotion
-              ? `opacity ${REDUCED_OPEN_MS}ms ease-out`
-              : "opacity 650ms cubic-bezier(0.22, 1, 0.36, 1)",
-            pointerEvents: isRevealing ? "none" : "auto",
+            // The backdrop itself dissolves only as the zoom lands, so the
+            // card expansion reads as the camera moving INTO the page.
+            opacity: reducedMotion ? (isOpen ? 0 : 1) : num(1 - reveal),
+            pointerEvents: progress > 0 ? "none" : "auto",
           }}
         >
           {/* Procedural 3D cotton paper tooth + fine laid weave (shared by
@@ -277,20 +282,20 @@ export default function EnvelopeIntro({
 
           {/* Welcome heading + hint */}
           <h1
-            className="inv-serif mb-1 text-center text-4xl font-normal italic tracking-wide transition-opacity duration-700 sm:text-5xl"
+            className="inv-serif mb-1 text-center text-4xl font-normal italic tracking-wide sm:text-5xl"
             style={{
               color: palette.ink,
-              opacity: stage === "sealed" ? 1 : 0,
+              opacity: num(1 - seg(progress, 0.01, 0.14)),
             }}
           >
             {t("inv.envelopeWelcome")}
           </h1>
           <p
             id="envelope-hint"
-            className="mb-10 text-center text-xs uppercase tracking-[0.22em] transition-opacity duration-500"
+            className="mb-10 text-center text-xs uppercase tracking-[0.22em]"
             style={{
               color: withAlpha(palette.ink, 0.65),
-              opacity: stage === "sealed" ? 1 : 0,
+              opacity: num(1 - seg(progress, 0.01, 0.14)),
             }}
           >
             {t("inv.envelopeHint")}
@@ -313,10 +318,8 @@ export default function EnvelopeIntro({
                 background: `${stripes}, linear-gradient(160deg, ${palette.liner} 0%, ${palette.back} 100%)`,
                 border: `1px solid ${withAlpha(palette.edge, 0.18)}`,
                 boxShadow: `inset 0 12px 28px ${withAlpha(palette.edge, 0.24)}, 0 1px 0 rgba(255,255,255,0.55)`,
-                transform: isExpanding ? "translateY(34%) scale(0.95)" : "translateY(0) scale(1)",
-                opacity: isExpanding ? 0 : 1,
-                transition:
-                  "transform 850ms cubic-bezier(0.22, 1, 0.36, 1), opacity 700ms ease-out",
+                transform: envShift,
+                opacity: envOpacity,
               }}
             >
               {paperTextureOverlay}
@@ -327,41 +330,41 @@ export default function EnvelopeIntro({
             <div
               className="absolute left-1/2 overflow-hidden"
               style={{
-                zIndex: isExpanding ? 10 : 2,
-                top: isExpanding ? "42%" : "35%",
-                width: isExpanding ? "120vw" : "60%",
-                height: isExpanding ? "130dvh" : "60%",
-                borderRadius: isExpanding ? "0px" : "3px",
-                background: isExpanding
-                  ? sheetBg
-                  : `linear-gradient(175deg, ${mixHex(sheetBg, "#ffffff", 0.55)} 0%, ${sheetBg} 65%, ${mixHex(sheetBg, palette.paperDeep, 0.88)} 100%)`,
-                boxShadow: isExpanding
-                  ? "none"
-                  : `0 1px 2px ${withAlpha(palette.edge, 0.14)}, 0 14px 36px ${withAlpha(palette.edge, 0.28)}`,
-                transform: isExpanding
-                  ? "translate(-50%, -50%)"
-                  : cardUp
-                    ? "translate(-50%, -82%)"
-                    : "translate(-50%, 0)",
-                transition: isExpanding
-                  ? "top 1000ms cubic-bezier(0.22, 1, 0.36, 1), width 1000ms cubic-bezier(0.22, 1, 0.36, 1), height 1000ms cubic-bezier(0.22, 1, 0.36, 1), transform 1000ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 900ms ease-out, background 700ms ease-out, box-shadow 700ms ease-out"
-                  : "transform 950ms cubic-bezier(0.22, 1, 0.36, 1)",
+                // Zoom window: size/top/position interpolate CONTINUOUSLY
+                // with rise (one calc per property, no discrete switch), so
+                // the glide out of the pocket flows straight into the
+                // full-viewport push-in.
+                zIndex: progress >= 0.48 ? 10 : 2,
+                top: `${num(lerp(35, 42, zoom))}%`,
+                width: `calc(${num(60 * (1 - zoom))}% + ${num(120 * zoom)}vw)`,
+                height: `calc(${num(60 * (1 - zoom))}% + ${num(130 * zoom)}dvh)`,
+                borderRadius: `${num(3 * (1 - zoom))}px`,
+                background:
+                  zoom < 0.5
+                    ? `linear-gradient(175deg, ${mixHex(sheetBg, "#ffffff", 0.55)} 0%, ${sheetBg} 65%, ${mixHex(sheetBg, palette.paperDeep, 0.88)} 100%)`
+                    : sheetBg,
+                boxShadow: `0 1px 2px ${withAlpha(palette.edge, 0.14 * (1 - zoom))}, 0 14px 36px ${withAlpha(palette.edge, 0.28 * (1 - zoom))}`,
+                transform: `translate(-50%, ${num(lerp(-82 * rise, -50, zoom))}%)`,
               }}
             >
               <svg
                 className="pointer-events-none absolute inset-0 h-full w-full"
                 style={{
                   mixBlendMode: "soft-light",
-                  opacity: isExpanding ? 0.15 : 0.35,
-                  transition: "opacity 700ms ease-out",
+                  opacity: num(lerp(0.35, 0.15, zoom)),
                 }}
                 aria-hidden
               >
                 <rect width="100%" height="100%" filter="url(#paperTooth)" />
               </svg>
               <div
-                className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-center transition-opacity duration-500"
-                style={{ opacity: isExpanding ? 0 : 1 }}
+                className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-center"
+                style={{
+                  // Camera push-in: the printed card swells toward the
+                  // viewer and dissolves as the real invitation takes over.
+                  opacity: num(1 - seg(progress, 0.48, 0.7)),
+                  transform: `scale(${num(lerp(1, 1.45, zoom))})`,
+                }}
               >
                 <p
                   className="text-[9px] uppercase tracking-[0.38em]"
@@ -397,10 +400,8 @@ export default function EnvelopeIntro({
                 background: `linear-gradient(168deg, ${mixHex(palette.paper, "#ffffff", 0.92)} 0%, ${palette.paper} 48%, ${palette.paperDeep} 100%)`,
                 clipPath: "polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%)",
                 filter: `drop-shadow(0 18px 30px ${withAlpha(palette.edge, 0.28)})`,
-                transform: isExpanding ? "translateY(34%) scale(0.95)" : "translateY(0) scale(1)",
-                opacity: isExpanding ? 0 : 1,
-                transition:
-                  "transform 850ms cubic-bezier(0.22, 1, 0.36, 1), opacity 700ms ease-out",
+                transform: envShift,
+                opacity: envOpacity,
               }}
             >
                 {/* side wing fold shading */}
@@ -450,10 +451,10 @@ export default function EnvelopeIntro({
                 {paperTextureOverlay}
                 {/* soft cast shadow of the closed flap onto the pocket */}
                 <div
-                  className="pointer-events-none absolute inset-x-0 top-0 h-[62%] transition-opacity duration-700"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[62%]"
                   style={{
                     background: `radial-gradient(ellipse 68% 48% at 50% 82%, ${withAlpha(palette.edge, 0.22)} 0%, transparent 72%)`,
-                    opacity: flapOpen ? 0 : 1,
+                    opacity: num(1 - flapOpenK),
                   }}
                 />
                 {/* soft peripheral vignette */}
@@ -498,14 +499,10 @@ export default function EnvelopeIntro({
                   height: "55%",
                   transformOrigin: "top center",
                   zIndex: flapBehind ? 1 : 4,
-                  transform: isExpanding
-                    ? "translateY(34%) rotateX(180deg) scale(0.95)"
-                    : flapOpen
-                      ? "rotateX(180deg)"
-                      : "rotateX(0deg)",
-                  opacity: isExpanding ? 0 : 1,
-                  transition:
-                    "transform 900ms cubic-bezier(0.37, 0, 0.22, 1), opacity 700ms ease-out, z-index 0s",
+                  // True continuous angle from the timeline; as the zoom
+                  // recedes the whole envelope (envShift) carries it away.
+                  transform: `translateY(${num(34 * recede)}%) rotateX(${num(flapAngle)}deg) scale(${num(lerp(1, 0.94, recede))})`,
+                  opacity: envOpacity,
                   filter: `drop-shadow(0 8px 14px ${withAlpha(palette.edge, 0.26)})`,
                 }}
               >
@@ -795,11 +792,11 @@ export default function EnvelopeIntro({
           {/* soft contact shadow grounding the envelope on the backdrop */}
           <div
             aria-hidden
-            className="mt-5 h-3.5 w-full max-w-md rounded-full blur-md transition-opacity duration-700"
+            className="mt-5 h-3.5 w-full max-w-md rounded-full blur-md"
             style={{
               width: "min(100%, calc((100dvh - 12rem) * 1.5))",
               background: withAlpha(palette.edge, 0.26),
-              opacity: isExpanding ? 0 : 1,
+              opacity: envOpacity,
             }}
           />
         </div>
