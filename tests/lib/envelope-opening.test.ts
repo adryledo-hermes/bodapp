@@ -8,30 +8,38 @@ const file = (rel: string) =>
 
 /**
  * The envelope opening, pinned structurally (the component cannot be
- * imported in the unit tier): one deterministic unhurried stage machine
- * (~3.4s total, wax crack → flap unfold → card glide → full-viewport
- * expansion + seamless cross-dissolve), real 3D cotton paper & poured wax
- * relief textures (no bubble circles), two-fragment SVG fracture,
- * template-derived colours, reduced-motion and no-JS fallbacks.
+ * imported in the unit tier): ONE continuous rAF timeline (~4.2s,
+ * overlapping smoothstep windows — wax crack → flap unfold → card glide
+ * → camera zoom to full viewport → invitation cross-dissolve landing
+ * inside the page), real 3D cotton paper & poured wax relief textures
+ * (no bubble circles), two-fragment SVG fracture, template-derived
+ * colours, reduced-motion and no-JS fallbacks.
  */
 describe("envelope opening: sequence and interaction", () => {
   const intro = src("components/invite/EnvelopeIntro.tsx");
 
-  it("runs the unhurried full-view opening timeline (~3.4s total)", () => {
-    expect(intro).toContain('[480, "flap"]');
-    expect(intro).toContain('[1300, "rising"]');
-    expect(intro).toContain('[2150, "expanding"]');
-    expect(intro).toContain('[2750, "revealing"]');
-    expect(intro).toContain('[3400, "open"]');
-    expect(intro).toContain("transform 460ms"); // fracture separation
-    expect(intro).toContain("transform 900ms"); // flap unfold
-    expect(intro).toContain("transform 950ms"); // card glide out
-    expect(intro).toContain('width: isExpanding ? "120vw" : "60%"');
-    expect(intro).toContain('height: isExpanding ? "130dvh" : "60%"');
+  it("runs ONE continuous rAF timeline with overlapping windows (~4.2s total)", () => {
+    expect(intro).toContain("OPEN_DURATION_MS = 4200");
+    expect(intro).toContain("window.requestAnimationFrame(tick)");
+    expect(intro).toContain("function seg(t: number, a: number, b: number)");
+    // Overlapping windows: crack → flap → rise → zoom → reveal, each
+    // starting before the previous one ends (blended, not queued).
+    expect(intro).toContain("seg(progress, 0, 0.11)"); // crack
+    expect(intro).toContain("seg(progress, 0.08, 0.34)"); // flap
+    expect(intro).toContain("seg(progress, 0.3, 0.54)"); // card rise
+    expect(intro).toContain("seg(progress, 0.46, 0.92)"); // zoom push-in
+    expect(intro).toContain("seg(progress, 0.8, 1)"); // reveal while zoom lands
+    // Continuous interpolation instead of discrete stage switches.
+    expect(intro).toContain("calc(${num(60 * (1 - zoom))}% + ${num(120 * zoom)}vw)");
+    expect(intro).toContain("calc(${num(60 * (1 - zoom))}% + ${num(130 * zoom)}dvh)");
+    expect(intro).toContain("rotateX(${num(flapAngle)}deg)");
+    expect(intro).not.toContain("type Stage");
+    expect(intro).not.toContain("TIMELINE");
+    expect(intro).not.toContain("setTimeout(() => setStage");
   });
 
   it("guards against repeated taps and disables the seal once broken", () => {
-    expect(intro).toContain('if (stage !== "sealed") return');
+    expect(intro).toContain("if (progress > 0) return");
     expect(intro).toContain("disabled={sealBroken}");
     expect(intro).toContain('aria-label={t("inv.envelopeOpenAria")}');
     expect(intro).toContain("focus-visible:ring-2"); // visible keyboard focus
@@ -81,8 +89,8 @@ describe("envelope opening: wax fracture geometry", () => {
 
   it("separates the fragments along the crack, then drops them as the flap opens", () => {
     expect(intro).toContain('transformBox: "fill-box"');
-    expect(intro).toContain("rotate(${dir * -5}deg)"); // the crack
-    expect(intro).toContain("rotate(${dir * -13}deg)"); // settling away
+    expect(intro).toContain("lerp(-5 * crack, -13, drift)"); // crack → drift rotation
+    expect(intro).toContain("rotate(${num(dir * rot)}deg)");
     expect(intro).toContain("drop-shadow(1.5px 2.5px 2.5px");
   });
 
