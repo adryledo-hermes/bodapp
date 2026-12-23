@@ -5,34 +5,36 @@ import { envelopePaletteFor, mixHex, withAlpha } from "@/lib/color";
 import { translate, type Locale } from "@/lib/i18n";
 
 /**
- * EnvelopeIntro — a sealed wedding envelope the guest opens by tapping the
- * wax seal. Colours derive from the active template (see
- * `envelopePaletteFor` in lib/color.ts): the envelope is the template
- * primary, and the wax seal plus the initials + date printed on the pocket
- * front are the accent. Nothing here is a fixed palette, so restyling the
- * template restyles the envelope.
+ * EnvelopeIntro — a tactile wedding envelope in cotton rag paper sealed
+ * with a poured wax botanical stamp. Colours derive from the active
+ * template (see `envelopePaletteFor` in lib/color.ts): the envelope wears
+ * the template primary, the wax seal and pocket print wear the accent, and
+ * the emerging invitation sheet expands into the template's background so
+ * the transition into the full invitation is seamless.
  *
- * Flat z-index stacking (no preserve-3d): back z1 · card z2 · pocket z3 ·
- * flap z4→z1 (swapped as it passes edge-on) · seal z5. The scene aspect is
- * 1.5:1 and the flap tip meets the pocket V at 55% height, where the seal
- * sits; the card's top (35%) lies where the flap triangle is ~64% wide, so
- * it stays fully hidden until it rises.
+ * Flat z-index stacking (no preserve-3d): back z1 · card z2 (→z10 once it
+ * clears the pocket) · pocket z3 · flap z4→z1 (swapped as it passes
+ * edge-on) · seal z5.
  *
- * Sequence from the tap (~1.55s total, overlapping stages):
- *     0ms  wax cracks — two clipped fragments ease apart over the paper
- *   300ms  fragments settle/drop away as the flap rotates 180° (600ms,
- *          z-index swaps 4→1 at ~90°, 300ms in)
- *   850ms  the invitation card rises out of the pocket (550ms)
- *  1300ms  the whole scene fades (250ms)
- *  1550ms  hand over to the real invitation (fadeInUp)
+ * Sequence from the tap (~3.4s total, unhurried and overlapping):
+ *     0ms  wax fractures cleanly into two bevelled pieces (460ms)
+ *   480ms  fragments drift away as the flap unfolds 180° (900ms,
+ *          z-index swaps 4→1 at ~90°, 930ms)
+ *  1300ms  the invitation card glides smoothly out of the pocket (950ms)
+ *  2150ms  the opened envelope recedes downward while the invitation
+ *          expands smoothly to fill the entire viewport (1000ms)
+ *  2750ms  the full invitation cross-dissolves seamlessly in place (650ms)
+ *  3400ms  overlay unmounts and focus moves to the invitation
+ *
  * Reduced motion collapses this to a short fade; no-JS (see the noscript
- * style at the bottom) skips the envelope entirely. The invitation is
- * always in the DOM — hidden behind the overlay until opened.
+ * style at the bottom) skips the envelope entirely.
  */
 
 interface EnvelopeIntroProps {
   primary: string;
   accent: string;
+  /** Template invitation background so the expanding sheet matches the page. */
+  background?: string;
   coupleTitle: string;
   /** Optional short date line for the card (e.g. "12 · septiembre · 2026"). */
   cardDate?: string;
@@ -45,26 +47,29 @@ interface EnvelopeIntroProps {
 
 type Stage =
   | "sealed"
-  | "broken" //     0ms   seal fractures into two fragments
-  | "flap" //       300ms flap rotating (600ms), fragments dropping away
-  | "flapBehind" // 600ms flap past ~90° → z-index 4→1
-  | "rising" //     850ms card emerging from the pocket (550ms)
-  | "fading" //     1300ms scene fades out (250ms)
-  | "open"; //      1550ms invitation revealed
+  | "broken" //      0ms  seal fractures into two pieces
+  | "flap" //      480ms  flap unfolding (900ms), fragments drifting away
+  | "flapBehind" // 930ms flap past ~90° → z-index 4→1
+  | "rising" //   1300ms  card gliding out of the pocket (950ms)
+  | "expanding" // 2150ms envelope recedes; card expands to fill the viewport
+  | "revealing" // 2750ms real invitation cross-dissolves seamlessly in place
+  | "open"; //    3400ms  overlay unmounted, invitation interactive
 
-const FLAP_MS = 300; // applied half of the rotation when the z-index swaps
+const FLAP_HALF_MS = 450; // halfway through the 900ms rotation when z-index swaps
 const TIMELINE: Array<[number, Stage]> = [
-  [300, "flap"],
-  [300 + FLAP_MS, "flapBehind"],
-  [850, "rising"],
-  [1300, "fading"],
-  [1550, "open"],
+  [480, "flap"],
+  [480 + FLAP_HALF_MS, "flapBehind"],
+  [1300, "rising"],
+  [2150, "expanding"],
+  [2750, "revealing"],
+  [3400, "open"],
 ];
 const REDUCED_OPEN_MS = 220;
 
 export default function EnvelopeIntro({
   primary,
   accent,
+  background,
   coupleTitle,
   cardDate,
   envelopeDate,
@@ -72,31 +77,24 @@ export default function EnvelopeIntro({
   children,
 }: EnvelopeIntroProps) {
   const [stage, setStage] = useState<Stage>("sealed");
+  const [reducedMotion, setReducedMotion] = useState(false);
   const timers = useRef<number[]>([]);
   const contentRef = useRef<HTMLDivElement>(null);
   const t = useCallback((key: string) => translate(locale, key), [locale]);
   const palette = envelopePaletteFor(primary, accent);
+  const sheetBg = background || palette.card;
 
-  // Handmade-paper speckle (fine filter grain + deterministic flecks),
-  // shared by every envelope piece so the texture reads as one sheet.
-  const paperFleckOverlay = (
+  // Fine 1:1 cotton rag paper tooth + subtle horizontal laid fibres,
+  // shared by rear panel, pocket and flap so the envelope reads as one
+  // continuous sheet of 300gsm stationery (no stretched dots/bubbles).
+  const paperTextureOverlay = (
     <svg
       className="pointer-events-none absolute inset-0 h-full w-full"
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
+      style={{ mixBlendMode: "soft-light" }}
       aria-hidden
     >
-      <rect width="100" height="100" filter="url(#paperFlecks)" opacity="0.7" />
-      {PAPER_FLECKS.map((f, i) => (
-        <circle
-          key={i}
-          cx={f.x}
-          cy={f.y}
-          r={f.r}
-          fill={f.light ? "#ffffff" : palette.edge}
-          opacity={f.light ? 0.1 : 0.16}
-        />
-      ))}
+      <rect width="100%" height="100%" filter="url(#paperTooth)" opacity="0.48" />
+      <rect width="100%" height="100%" filter="url(#paperWeave)" opacity="0.16" />
     </svg>
   );
 
@@ -107,6 +105,8 @@ export default function EnvelopeIntro({
   }, []);
 
   const isOpen = stage === "open";
+  const isExpanding = stage === "expanding" || stage === "revealing";
+  const isRevealing = stage === "revealing";
 
   // Move focus to the invitation once revealed so keyboard/AT users land on
   // the content, not on the (now unmounted) seal button.
@@ -123,7 +123,8 @@ export default function EnvelopeIntro({
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
-      setStage("fading");
+      setReducedMotion(true);
+      setStage("revealing");
       timers.current.push(window.setTimeout(() => setStage("open"), REDUCED_OPEN_MS));
       return;
     }
@@ -134,11 +135,18 @@ export default function EnvelopeIntro({
     }
   }, [stage]);
 
-  const flapOpen = stage === "flap" || stage === "flapBehind" || stage === "rising" || stage === "fading";
-  const flapBehind = stage === "flapBehind" || stage === "rising" || stage === "fading";
-  const cardUp = stage === "rising" || stage === "fading";
+  const flapOpen =
+    stage === "flap" ||
+    stage === "flapBehind" ||
+    stage === "rising" ||
+    isExpanding;
+  const flapBehind =
+    stage === "flapBehind" ||
+    stage === "rising" ||
+    isExpanding;
+  const cardUp = stage === "rising" || isExpanding;
   const sealBroken = stage !== "sealed";
-  const fragmentsGone = flapOpen; // fragments drop away while the flap opens
+  const fragmentsGone = flapOpen; // fragments drift away while the flap opens
 
   // Couple initials printed on the envelope pocket: "María & Pedro" → "M/P"
   // (only when the names are actually available).
@@ -154,31 +162,41 @@ export default function EnvelopeIntro({
     const base: React.CSSProperties = {
       transformBox: "fill-box",
       transformOrigin: side === "left" ? "85% 50%" : "15% 50%",
-      // Per-fragment shadow: once cracked, each piece shadows the paper (and
-      // the split edge) like a raised piece of wax, not a printed split.
-      filter: `drop-shadow(2px 3px 3px ${withAlpha(palette.edge, 0.35)})`,
+      filter: `drop-shadow(1.5px 2.5px 2.5px ${withAlpha(palette.edge, 0.34)})`,
       transition:
-        "transform 340ms cubic-bezier(0.25, 0.7, 0.3, 1), opacity 320ms ease-in-out",
+        "transform 460ms cubic-bezier(0.22, 0.8, 0.3, 1), opacity 480ms ease-in-out",
     };
     if (stage === "sealed") return { ...base, transform: "none", opacity: 1 };
     if (fragmentsGone) {
       return {
         ...base,
-        transform: `translate(${dir * 16}px, 13px) rotate(${dir * -14}deg)`,
+        transform: `translate(${dir * 16}px, 16px) rotate(${dir * -13}deg)`,
         opacity: 0,
       };
     }
-    // Cracked: the halves ease a few millimetres apart along the fracture.
-    // Translation dominates (rotation only a hint) so the split stays an
-    // even, irregular gap rather than hinging open like a wedge.
+    // Cracked: the two halves separate along the irregular fracture line
+    // with translation dominating so the split stays an even gap.
     return {
       ...base,
-      transform: `translate(${dir * 7}px, 3px) rotate(${dir * -6}deg)`,
+      transform: `translate(${dir * 6.5}px, 2.5px) rotate(${dir * -5}deg)`,
       opacity: 1,
     };
   };
 
-  const stripes = `repeating-linear-gradient(45deg, ${withAlpha(palette.edge, 0.22)} 0px, ${withAlpha(palette.edge, 0.22)} 1.5px, transparent 1.5px, transparent 11px)`;
+  const stripes = `repeating-linear-gradient(45deg, ${withAlpha(palette.edge, 0.14)} 0px, ${withAlpha(palette.edge, 0.14)} 1px, transparent 1px, transparent 11px)`;
+
+  const contentVisible = isOpen || isExpanding;
+  const contentStyle: React.CSSProperties = isOpen
+    ? {}
+    : !contentVisible
+      ? { display: "none" }
+      : {
+          opacity: isRevealing ? 1 : 0,
+          transform: isRevealing || reducedMotion ? "translateY(0)" : "translateY(10px)",
+          transition: reducedMotion
+            ? `opacity ${REDUCED_OPEN_MS}ms ease-out`
+            : "opacity 650ms cubic-bezier(0.22, 1, 0.36, 1), transform 650ms cubic-bezier(0.22, 1, 0.36, 1)",
+        };
 
   return (
     <>
@@ -189,8 +207,8 @@ export default function EnvelopeIntro({
         ref={contentRef}
         id="invitation-content"
         tabIndex={-1}
-        className={isOpen ? "animate-fadeInUp outline-none" : "outline-none"}
-        style={isOpen ? undefined : { display: "none" }}
+        className="outline-none"
+        style={contentStyle}
       >
         {children}
       </div>
@@ -200,50 +218,70 @@ export default function EnvelopeIntro({
           id="envelope-intro"
           className="fixed inset-0 z-40 flex flex-col items-center justify-center overflow-hidden px-5 select-none"
           style={{
-            background: `radial-gradient(circle at 50% 20%, ${mixHex(palette.backdrop, "#ffffff", 0.7)} 0%, ${palette.backdrop} 62%, ${mixHex(palette.backdrop, palette.edge, 0.82)} 100%)`,
-            opacity: stage === "fading" ? 0 : 1,
-            transition: "opacity 250ms ease-in-out",
-            pointerEvents: stage === "fading" ? "none" : "auto",
+            background: `radial-gradient(circle at 50% 24%, ${mixHex(palette.backdrop, "#ffffff", 0.72)} 0%, ${palette.backdrop} 60%, ${mixHex(palette.backdrop, palette.edge, 0.84)} 100%)`,
+            opacity: isRevealing ? 0 : 1,
+            transition: reducedMotion
+              ? `opacity ${REDUCED_OPEN_MS}ms ease-out`
+              : "opacity 650ms cubic-bezier(0.22, 1, 0.36, 1)",
+            pointerEvents: isRevealing ? "none" : "auto",
           }}
         >
-          {/* Subtle paper-fibre texture (shared by envelope pieces below) */}
+          {/* Procedural 3D cotton paper tooth + fine laid weave (shared by
+              envelope pieces below, rendered at native 1:1 pixel scale). */}
           <svg width="0" height="0" className="absolute" aria-hidden>
             <defs>
-              <filter id="paperFibers" x="0" y="0" width="100%" height="100%">
+              <filter
+                id="paperTooth"
+                x="0"
+                y="0"
+                width="100%"
+                height="100%"
+                colorInterpolationFilters="sRGB"
+              >
                 <feTurbulence
                   type="fractalNoise"
-                  baseFrequency="0.55"
-                  numOctaves="4"
-                  seed="7"
+                  baseFrequency="0.65"
+                  numOctaves="5"
+                  seed="3"
                   stitchTiles="stitch"
+                  result="noise"
                 />
-                <feColorMatrix
-                  type="matrix"
-                  values="0 0 0 0 0.36  0 0 0 0 0.31  0 0 0 0 0.24  0 0 0 0.14 0"
-                />
+                <feDiffuseLighting
+                  in="noise"
+                  lightingColor="#ffffff"
+                  surfaceScale="1.25"
+                >
+                  <feDistantLight azimuth="45" elevation="58" />
+                </feDiffuseLighting>
               </filter>
-              {/* Fine speckle of handmade paper (dense, randomly oriented) on
-                  top of the softer fibre mottle above. */}
-              <filter id="paperFlecks" x="0" y="0" width="100%" height="100%">
+              <filter
+                id="paperWeave"
+                x="0"
+                y="0"
+                width="100%"
+                height="100%"
+                colorInterpolationFilters="sRGB"
+              >
                 <feTurbulence
                   type="fractalNoise"
-                  baseFrequency="0.9"
-                  numOctaves="2"
-                  seed="4"
+                  baseFrequency="0.035 0.45"
+                  numOctaves="3"
+                  seed="17"
                   stitchTiles="stitch"
+                  result="fibers"
                 />
-                <feColorMatrix
-                  type="matrix"
-                  values="0 0 0 0 0.30  0 0 0 0 0.22  0 0 0 0 0.12  0 0 0 0.30 0"
-                />
+                <feColorMatrix in="fibers" type="saturate" values="0" />
               </filter>
             </defs>
           </svg>
 
           {/* Welcome heading + hint */}
           <h1
-            className="inv-serif mb-1 text-center text-4xl font-normal italic tracking-wide sm:text-5xl"
-            style={{ color: palette.ink }}
+            className="inv-serif mb-1 text-center text-4xl font-normal italic tracking-wide transition-opacity duration-700 sm:text-5xl"
+            style={{
+              color: palette.ink,
+              opacity: stage === "sealed" ? 1 : 0,
+            }}
           >
             {t("inv.envelopeWelcome")}
           </h1>
@@ -270,38 +308,61 @@ export default function EnvelopeIntro({
           >
             {/* z-1: rear panel (liner seen once the flap is open) */}
             <div
-              className="absolute inset-0 z-[1] overflow-hidden rounded-md"
+              className="absolute inset-0 z-[1] overflow-hidden rounded-[6px]"
               style={{
                 background: `${stripes}, linear-gradient(160deg, ${palette.liner} 0%, ${palette.back} 100%)`,
                 border: `1px solid ${withAlpha(palette.edge, 0.18)}`,
-                boxShadow: `inset 0 10px 30px ${withAlpha(palette.edge, 0.28)}, 0 1px 0 rgba(255,255,255,.6)`,
+                boxShadow: `inset 0 12px 28px ${withAlpha(palette.edge, 0.24)}, 0 1px 0 rgba(255,255,255,0.55)`,
+                transform: isExpanding ? "translateY(34%) scale(0.95)" : "translateY(0) scale(1)",
+                opacity: isExpanding ? 0 : 1,
+                transition:
+                  "transform 850ms cubic-bezier(0.22, 1, 0.36, 1), opacity 700ms ease-out",
               }}
             >
-              {paperFleckOverlay}
+              {paperTextureOverlay}
             </div>
 
-            {/* z-2: invitation card, rises out of the pocket */}
+            {/* z-2 (→z-10 once clear of the pocket): invitation card — glides
+                out of the pocket, then expands smoothly to fill the viewport */}
             <div
-              className="absolute left-1/2 z-[2] overflow-hidden rounded-[3px]"
+              className="absolute left-1/2 overflow-hidden"
               style={{
-                top: "35%",
-                width: "60%",
-                aspectRatio: "1.5 / 1",
-                background: `linear-gradient(175deg, ${mixHex(palette.card, "#ffffff", 0.5)} 0%, ${palette.card} 60%, ${mixHex(palette.card, palette.paperDeep, 0.8)} 100%)`,
-                boxShadow: `0 1px 2px ${withAlpha(palette.edge, 0.15)}, 0 14px 38px ${withAlpha(palette.edge, 0.32)}`,
-                transform: cardUp
-                  ? "translateX(-50%) translateY(-52%)"
-                  : "translateX(-50%) translateY(0)",
-                transition: "transform 550ms cubic-bezier(0.22, 1, 0.36, 1)",
+                zIndex: isExpanding ? 10 : 2,
+                top: isExpanding ? "42%" : "35%",
+                width: isExpanding ? "120vw" : "60%",
+                height: isExpanding ? "130dvh" : "60%",
+                borderRadius: isExpanding ? "0px" : "3px",
+                background: isExpanding
+                  ? sheetBg
+                  : `linear-gradient(175deg, ${mixHex(sheetBg, "#ffffff", 0.55)} 0%, ${sheetBg} 65%, ${mixHex(sheetBg, palette.paperDeep, 0.88)} 100%)`,
+                boxShadow: isExpanding
+                  ? "none"
+                  : `0 1px 2px ${withAlpha(palette.edge, 0.14)}, 0 14px 36px ${withAlpha(palette.edge, 0.28)}`,
+                transform: isExpanding
+                  ? "translate(-50%, -50%)"
+                  : cardUp
+                    ? "translate(-50%, -82%)"
+                    : "translate(-50%, 0)",
+                transition: isExpanding
+                  ? "top 1000ms cubic-bezier(0.22, 1, 0.36, 1), width 1000ms cubic-bezier(0.22, 1, 0.36, 1), height 1000ms cubic-bezier(0.22, 1, 0.36, 1), transform 1000ms cubic-bezier(0.22, 1, 0.36, 1), border-radius 900ms ease-out, background 700ms ease-out, box-shadow 700ms ease-out"
+                  : "transform 950ms cubic-bezier(0.22, 1, 0.36, 1)",
               }}
             >
               <svg
-                className="pointer-events-none absolute inset-0 h-full w-full opacity-40"
+                className="pointer-events-none absolute inset-0 h-full w-full"
+                style={{
+                  mixBlendMode: "soft-light",
+                  opacity: isExpanding ? 0.15 : 0.35,
+                  transition: "opacity 700ms ease-out",
+                }}
                 aria-hidden
               >
-                <rect width="100%" height="100%" filter="url(#paperFibers)" />
+                <rect width="100%" height="100%" filter="url(#paperTooth)" />
               </svg>
-              <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-center">
+              <div
+                className="flex h-full w-full flex-col items-center justify-center gap-1.5 text-center transition-opacity duration-500"
+                style={{ opacity: isExpanding ? 0 : 1 }}
+              >
                 <p
                   className="text-[9px] uppercase tracking-[0.38em]"
                   style={{ color: withAlpha(palette.ink, 0.62) }}
@@ -331,265 +392,414 @@ export default function EnvelopeIntro({
 
             {/* z-3: front pocket with V-fold */}
             <div
-              className="absolute inset-0 z-[3] rounded-md"
+              className="absolute inset-0 z-[3] rounded-[6px]"
               style={{
-                background: `linear-gradient(173deg, ${palette.paper} 0%, ${mixHex(palette.paper, palette.paperDeep, 0.55)} 55%, ${palette.paperDeep} 100%)`,
+                background: `linear-gradient(168deg, ${mixHex(palette.paper, "#ffffff", 0.92)} 0%, ${palette.paper} 48%, ${palette.paperDeep} 100%)`,
                 clipPath: "polygon(0 0, 50% 55%, 100% 0, 100% 100%, 0 100%)",
-                filter: `drop-shadow(0 18px 28px ${withAlpha(palette.edge, 0.3)})`,
-              }}
-            >
-              {/* side fold shadows */}
-              <div
-                className="absolute inset-0"
-                style={{
-                  background: `linear-gradient(115deg, ${withAlpha(palette.edge, 0.16)} 0%, transparent 26%)`,
-                  clipPath: "polygon(0 0, 50% 55%, 0 100%)",
-                }}
-              />
-              <div
-                className="absolute inset-0"
-                style={{
-                  background: `linear-gradient(245deg, ${withAlpha(palette.edge, 0.16)} 0%, transparent 26%)`,
-                  clipPath: "polygon(100% 0, 50% 55%, 100% 100%)",
-                }}
-              />
-              {/* pocket seams: crisp fold lines from the top corners to the
-                  centre point the flap tip meets */}
-              <svg
-                className="pointer-events-none absolute inset-0 h-full w-full"
-                viewBox="0 0 300 200"
-                preserveAspectRatio="none"
-                aria-hidden
-              >
-                <path
-                  d="M 0 0 L 150 110 L 300 0"
-                  fill="none"
-                  stroke={withAlpha(palette.edge, 0.42)}
-                  strokeWidth="1.6"
-                  vectorEffect="non-scaling-stroke"
-                />
-                {/* soft crinkles in the handmade paper, away from the folds */}
-                <path d="M 18 128 Q 52 118 84 132" fill="none" stroke={withAlpha(palette.edge, 0.16)} strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
-                <path d="M 205 122 Q 238 112 272 124" fill="none" stroke={withAlpha(palette.edge, 0.13)} strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
-                <path d="M 96 168 Q 132 160 166 170" fill="none" stroke={withAlpha(palette.edge, 0.12)} strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
-              </svg>
-              {paperFleckOverlay}
-              <svg
-                className="pointer-events-none absolute inset-0 h-full w-full"
-                aria-hidden
-              >
-                <rect width="100%" height="100%" filter="url(#paperFibers)" />
-              </svg>
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background: `radial-gradient(ellipse at 50% 45%, transparent 52%, ${withAlpha(palette.edge, 0.16)} 100%)`,
-                }}
-              />
-              {/* The couple's initials + wedding date, printed on the
-                  envelope front in the accent (the palette guarantees the
-                  accent stands apart from the primary paper). */}
-              {(coupleInitials || envelopeDate) && (
-                <div
-                  className="pointer-events-none absolute inset-x-0 bottom-[9%] flex flex-col items-center gap-1.5 text-center"
-                  style={{ color: accent }}
-                >
-                  {coupleInitials && (
-                    <p
-                      className="inv-serif italic leading-none"
-                      style={{ fontSize: "clamp(18px, 5vw, 26px)" }}
-                    >
-                      {coupleInitials}
-                    </p>
-                  )}
-                  {envelopeDate && (
-                    <p className="text-[9px] uppercase tracking-[0.3em]">{envelopeDate}</p>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* z-4 (→1 past edge-on): top triangular flap, two faces */}
-            <div
-              className="absolute left-0 top-0 w-full"
-              style={{
-                height: "55%",
-                transformOrigin: "top center",
-                zIndex: flapBehind ? 1 : 4,
-                transform: flapOpen ? "rotateX(180deg)" : "rotateX(0deg)",
+                filter: `drop-shadow(0 18px 30px ${withAlpha(palette.edge, 0.28)})`,
+                transform: isExpanding ? "translateY(34%) scale(0.95)" : "translateY(0) scale(1)",
+                opacity: isExpanding ? 0 : 1,
                 transition:
-                  "transform 600ms cubic-bezier(0.45, 0, 0.25, 1), z-index 0s",
-                filter: `drop-shadow(0 10px 16px ${withAlpha(palette.edge, 0.26)})`,
+                  "transform 850ms cubic-bezier(0.22, 1, 0.36, 1), opacity 700ms ease-out",
               }}
             >
-              {/* front face */}
-              <div
-                className="absolute inset-0"
-                style={{
-                  clipPath: "polygon(0 0, 100% 0, 50% 100%)",
-                  background: `linear-gradient(180deg, ${mixHex(palette.flap, "#ffffff", 0.25)} 0%, ${palette.flap} 55%, ${palette.paperDeep} 100%)`,
-                  backfaceVisibility: "hidden",
-                }}
-              >
+                {/* side wing fold shading */}
                 <div
                   className="pointer-events-none absolute inset-0"
                   style={{
-                    background: `radial-gradient(ellipse at 50% 100%, ${withAlpha(palette.edge, 0.1)}, transparent 45%)`,
+                    background: `linear-gradient(112deg, ${withAlpha(palette.edge, 0.14)} 0%, transparent 28%)`,
+                    clipPath: "polygon(0 0, 50% 55%, 0 100%)",
                   }}
                 />
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: `linear-gradient(248deg, ${withAlpha(palette.edge, 0.14)} 0%, transparent 28%)`,
+                    clipPath: "polygon(100% 0, 50% 55%, 100% 100%)",
+                  }}
+                />
+                {/* subtle bottom-fold lip shading */}
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: `linear-gradient(0deg, ${withAlpha(palette.edge, 0.12)} 0%, transparent 24%)`,
+                  }}
+                />
+                {/* crisp bevelled V-fold seams: shadow crease + lit paper edge */}
                 <svg
                   className="pointer-events-none absolute inset-0 h-full w-full"
+                  viewBox="0 0 300 200"
+                  preserveAspectRatio="none"
                   aria-hidden
                 >
-                  <rect width="100%" height="100%" filter="url(#paperFibers)" />
+                  <path
+                    d="M 0 0 L 150 110 L 300 0"
+                    fill="none"
+                    stroke={withAlpha(palette.edge, 0.36)}
+                    strokeWidth="1.3"
+                    vectorEffect="non-scaling-stroke"
+                  />
+                  <path
+                    d="M 0 1.4 L 150 111.4 L 300 1.4"
+                    fill="none"
+                    stroke="rgba(255,255,255,0.22)"
+                    strokeWidth="1"
+                    vectorEffect="non-scaling-stroke"
+                  />
                 </svg>
-                {paperFleckOverlay}
+                {paperTextureOverlay}
+                {/* soft cast shadow of the closed flap onto the pocket */}
+                <div
+                  className="pointer-events-none absolute inset-x-0 top-0 h-[62%] transition-opacity duration-700"
+                  style={{
+                    background: `radial-gradient(ellipse 68% 48% at 50% 82%, ${withAlpha(palette.edge, 0.22)} 0%, transparent 72%)`,
+                    opacity: flapOpen ? 0 : 1,
+                  }}
+                />
+                {/* soft peripheral vignette */}
+                <div
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: `radial-gradient(ellipse at 50% 42%, transparent 56%, ${withAlpha(palette.edge, 0.12)} 100%)`,
+                  }}
+                />
+                {/* The couple's initials + wedding date, printed on the
+                    envelope front in the accent (the palette guarantees the
+                    accent stands apart from the primary paper). */}
+                {(coupleInitials || envelopeDate) && (
+                  <div
+                    className="pointer-events-none absolute inset-x-0 bottom-[10%] flex flex-col items-center gap-1.5 text-center"
+                    style={{
+                      color: accent,
+                      textShadow: `0 1px 0 ${withAlpha(palette.edge, 0.22)}`,
+                    }}
+                  >
+                    {coupleInitials && (
+                      <p
+                        className="inv-serif italic leading-none tracking-[0.06em]"
+                        style={{ fontSize: "clamp(18px, 5vw, 26px)" }}
+                      >
+                        {coupleInitials}
+                      </p>
+                    )}
+                    {envelopeDate && (
+                      <p className="text-[9px] uppercase tracking-[0.32em] opacity-90">
+                        {envelopeDate}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
-              {/* back face (the liner, visible once open) */}
-              <div
-                className="absolute inset-0"
-                style={{
-                  clipPath: "polygon(0 0, 100% 0, 50% 100%)",
-                  background: `${stripes}, linear-gradient(180deg, ${palette.liner} 0%, ${palette.back} 100%)`,
-                  transform: "rotateX(180deg)",
-                  backfaceVisibility: "hidden",
-                }}
-              />
-            </div>
 
-            {/* z-5: wax seal — two fragments split along a jagged fracture */}
-            <div
-              className="absolute left-1/2 top-[55%] z-[5]"
-              style={{
-                transform: "translate(-50%, -50%)",
-                pointerEvents: sealBroken ? "none" : "auto",
-              }}
-            >
-              <button
-                type="button"
-                onClick={handleTap}
-                disabled={sealBroken}
-                aria-label={t("inv.envelopeOpenAria")}
-                aria-describedby="envelope-hint"
-                className="relative block cursor-pointer touch-manipulation rounded-full focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-default"
-                style={{ width: 72, height: 72 }}
+              {/* z-4 (→1 past edge-on): top triangular flap, two faces */}
+              <div
+                className="absolute left-0 top-0 w-full"
+                style={{
+                  height: "55%",
+                  transformOrigin: "top center",
+                  zIndex: flapBehind ? 1 : 4,
+                  transform: isExpanding
+                    ? "translateY(34%) rotateX(180deg) scale(0.95)"
+                    : flapOpen
+                      ? "rotateX(180deg)"
+                      : "rotateX(0deg)",
+                  opacity: isExpanding ? 0 : 1,
+                  transition:
+                    "transform 900ms cubic-bezier(0.37, 0, 0.22, 1), opacity 700ms ease-out, z-index 0s",
+                  filter: `drop-shadow(0 8px 14px ${withAlpha(palette.edge, 0.26)})`,
+                }}
               >
-                <svg viewBox="0 0 120 120" width="100%" height="100%">
-                  <defs>
-                    <radialGradient id="waxGrad" cx="38%" cy="30%" r="78%">
-                      <stop offset="0%" stopColor={palette.waxLight} />
-                      <stop offset="45%" stopColor={palette.wax} />
-                      <stop offset="100%" stopColor={palette.waxDark} />
-                    </radialGradient>
-                    {/* Fracture halves: each side of the jagged crack line */}
-                    <clipPath id="waxClip-left">
-                      <polygon points="0,0 70,0 50,30 68,55 48,82 66,120 0,120" />
-                    </clipPath>
-                    <clipPath id="waxClip-right">
-                      <polygon points="70,0 120,0 120,120 66,120 48,82 68,55 50,30" />
-                    </clipPath>
-                    <clipPath id="waxClip-blob">
-                      <path d={WAX_BLOB} />
-                    </clipPath>
-                    {/* Mottled, matte grain of poured wax over the gradient. */}
-                    <filter id="waxGrain" x="0" y="0" width="100%" height="100%">
-                      <feTurbulence
-                        type="fractalNoise"
-                        baseFrequency="0.16"
-                        numOctaves="3"
-                        seed="11"
-                        stitchTiles="stitch"
-                      />
-                      <feColorMatrix
-                        type="matrix"
-                        values="0 0 0 0 0.16  0 0 0 0 0.08  0 0 0 0 0.03  0 0 0 0.55 0"
-                      />
-                    </filter>
-                  </defs>
-                  {(["left", "right"] as const).map((side) => (
-                    <g
-                      key={side}
-                      clipPath={`url(#waxClip-${side})`}
-                      style={fragmentStyle(side)}
-                    >
-                      <path d={WAX_BLOB} fill="url(#waxGrad)" />
-                      {/* Poured-wax surface: mottled grain + tiny pits/specks,
-                          clipped to the blob and split by the fracture. */}
-                      <g clipPath="url(#waxClip-blob)">
-                        <rect width="120" height="120" filter="url(#waxGrain)" opacity="0.55" />
-                        {WAX_FLECKS.map((f, i) => (
-                          <circle
-                            key={i}
-                            cx={f.x}
-                            cy={f.y}
-                            r={f.r}
-                            fill={f.light ? palette.waxLight : palette.waxDark}
-                            opacity={f.light ? 0.16 : 0.18}
+                {/* front face */}
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    clipPath: "polygon(0 0, 100% 0, 50% 100%)",
+                    background: `linear-gradient(176deg, ${mixHex(palette.flap, "#ffffff", 0.84)} 0%, ${palette.flap} 52%, ${mixHex(palette.paper, palette.paperDeep, 0.65)} 100%)`,
+                    backfaceVisibility: "hidden",
+                  }}
+                >
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background: `radial-gradient(ellipse at 50% 100%, ${withAlpha(palette.edge, 0.1)}, transparent 48%)`,
+                    }}
+                  />
+                  {paperTextureOverlay}
+                  {/* subtle paper-edge bevel along the flap's V edges */}
+                  <svg
+                    className="pointer-events-none absolute inset-0 h-full w-full"
+                    viewBox="0 0 300 110"
+                    preserveAspectRatio="none"
+                    aria-hidden
+                  >
+                    <path
+                      d="M 1 0.5 L 150 109 L 299 0.5"
+                      fill="none"
+                      stroke="rgba(255,255,255,0.22)"
+                      strokeWidth="1.2"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                </div>
+                {/* back face (the liner, visible once open) */}
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    clipPath: "polygon(0 0, 100% 0, 50% 100%)",
+                    background: `${stripes}, linear-gradient(180deg, ${palette.liner} 0%, ${palette.back} 100%)`,
+                    transform: "rotateX(180deg)",
+                    backfaceVisibility: "hidden",
+                  }}
+                />
+              </div>
+
+              {/* z-5: poured wax seal — two fragments split along a jagged fracture */}
+              <div
+                className="absolute left-1/2 top-[55%] z-[5]"
+                style={{
+                  transform: "translate(-50%, -50%)",
+                  pointerEvents: sealBroken ? "none" : "auto",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={handleTap}
+                  disabled={sealBroken}
+                  aria-label={t("inv.envelopeOpenAria")}
+                  aria-describedby="envelope-hint"
+                  className="relative block cursor-pointer touch-manipulation rounded-full transition-transform duration-300 ease-out hover:scale-[1.03] active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:cursor-default disabled:hover:scale-100"
+                  style={{ width: 78, height: 78 }}
+                >
+                  <svg viewBox="0 0 120 120" width="100%" height="100%">
+                    <defs>
+                      {/* Outer poured wax collar: warm top-left sheen rolling
+                          off to deep shadowed edge at lower-right. */}
+                      <radialGradient id="waxPoolGrad" cx="34%" cy="28%" r="74%">
+                        <stop offset="0%" stopColor={mixHex(palette.waxLight, "#ffffff", 0.72)} />
+                        <stop offset="28%" stopColor={palette.waxLight} />
+                        <stop offset="62%" stopColor={palette.wax} />
+                        <stop offset="88%" stopColor={palette.waxDark} />
+                        <stop offset="100%" stopColor={mixHex(palette.waxDark, "#000000", 0.65)} />
+                      </radialGradient>
+                      {/* Recessed brass-die stamp well: inverted lighting
+                          (dark upper-left cast shadow, warm lower-right bounce)
+                          so the centre reads as genuinely pressed inward. */}
+                      <linearGradient id="waxWellGrad" x1="16%" y1="12%" x2="84%" y2="88%">
+                        <stop offset="0%" stopColor={mixHex(palette.waxDark, palette.wax, 0.52)} />
+                        <stop offset="44%" stopColor={palette.wax} />
+                        <stop offset="84%" stopColor={mixHex(palette.wax, palette.waxLight, 0.62)} />
+                        <stop offset="100%" stopColor={palette.waxLight} />
+                      </linearGradient>
+                      {/* Satin beeswax micro-texture via directional 3D bump lighting. */}
+                      <filter
+                        id="waxSurface"
+                        x="0"
+                        y="0"
+                        width="100%"
+                        height="100%"
+                        colorInterpolationFilters="sRGB"
+                      >
+                        <feTurbulence
+                          type="fractalNoise"
+                          baseFrequency="0.14"
+                          numOctaves="3"
+                          seed="11"
+                          result="waxNoise"
+                        />
+                        <feDiffuseLighting
+                          in="waxNoise"
+                          lightingColor="#ffffff"
+                          surfaceScale="0.9"
+                        >
+                          <feDistantLight azimuth="315" elevation="52" />
+                        </feDiffuseLighting>
+                      </filter>
+                      <filter id="waxSoftBlur" x="-20%" y="-20%" width="140%" height="140%">
+                        <feGaussianBlur stdDeviation="1.4" />
+                      </filter>
+                      {/* Fracture halves: each side of the jagged crack line */}
+                      <clipPath id="waxClip-left">
+                        <polygon points="0,0 65,0 55,26 66,52 53,80 63,120 0,120" />
+                      </clipPath>
+                      <clipPath id="waxClip-right">
+                        <polygon points="65,0 120,0 120,120 63,120 53,80 66,52 55,26" />
+                      </clipPath>
+                      <clipPath id="waxClip-blob">
+                        <path d={WAX_BLOB} />
+                      </clipPath>
+                    </defs>
+                    {(["left", "right"] as const).map((side) => (
+                      <g
+                        key={side}
+                        clipPath={
+                          sealBroken || side === "right"
+                            ? `url(#waxClip-${side})`
+                            : undefined
+                        }
+                        style={fragmentStyle(side)}
+                      >
+                        {/* 1. Poured molten outer collar */}
+                        <path d={WAX_BLOB} fill="url(#waxPoolGrad)" />
+
+                        {/* 2. Pillowy raised outer lip highlight & outer rim shadow */}
+                        <g clipPath="url(#waxClip-blob)">
+                          {/* Satin highlight curving along upper-left molten bead */}
+                          <path
+                            d="M 22 49 A 41 41 0 0 1 71 19"
+                            fill="none"
+                            stroke={mixHex(palette.waxLight, "#ffffff", 0.55)}
+                            strokeWidth="4.2"
+                            strokeLinecap="round"
+                            opacity="0.38"
+                            filter="url(#waxSoftBlur)"
                           />
-                        ))}
-                      </g>
-                      {/* Fracture face: a shaded/struck edge along the split
-                          so each piece reads with thickness, not as a
-                          printed slice. Clipped to its own fragment. */}
-                      <path
-                        d="M 70 0 L 50 30 L 68 55 L 48 82 L 66 120"
-                        fill="none"
-                        stroke={side === "left" ? palette.waxDark : palette.waxLight}
-                        strokeWidth={side === "left" ? 4 : 3.5}
-                        opacity={side === "left" ? 0.32 : 0.28}
-                      />
-                      <circle
-                        cx="60"
-                        cy="60"
-                        r="33"
-                        fill="none"
-                        stroke={palette.waxDark}
-                        strokeWidth="1.6"
-                        opacity="0.6"
-                      />
-                      <ellipse
-                        cx="46"
-                        cy="38"
-                        rx="16"
-                        ry="10"
-                        fill="#ffffff"
-                        opacity="0.1"
-                        transform="rotate(-24 46 38)"
-                      />
-                      {/* Botanical sprig stamped into the wax in relief (no
-                          ink): the dark groove sits down-left, the bright
-                          ridge up-right, so the motif reads through light
-                          and shadow alone. Flower head upper-left-of-centre,
-                          one large veined leaf lower-right, and a long
-                          diagonal groove leading away to the lower-left. */}
-                      <g aria-hidden>
-                        <g transform="translate(-1.2 1.7)" fill="none" stroke={palette.waxDark} strokeWidth="3" strokeLinecap="round" opacity="0.85">
-                          {MOTIF_PATHS.map((d, i) => (
-                            <path key={i} d={d} />
-                          ))}
-                          <path d={MOTIF_GROOVE} strokeWidth="4.4" opacity="0.8" />
+                          {/* Soft lower-right underside roll-off */}
+                          <path
+                            d="M 99 66 A 42 42 0 0 1 48 101"
+                            fill="none"
+                            stroke={mixHex(palette.waxDark, "#000000", 0.6)}
+                            strokeWidth="5"
+                            strokeLinecap="round"
+                            opacity="0.34"
+                            filter="url(#waxSoftBlur)"
+                          />
+                          {/* Raised collar ridge directly outside the brass-die impression */}
+                          <circle
+                            cx="60"
+                            cy="60"
+                            r="36"
+                            fill="none"
+                            stroke={palette.waxDark}
+                            strokeWidth="4.2"
+                            opacity="0.26"
+                            filter="url(#waxSoftBlur)"
+                          />
+                          <path
+                            d="M 30 42 A 35.5 35.5 0 0 1 78 29"
+                            fill="none"
+                            stroke={palette.waxLight}
+                            strokeWidth="2.4"
+                            strokeLinecap="round"
+                            opacity="0.48"
+                            filter="url(#waxSoftBlur)"
+                          />
                         </g>
-                        <g transform="translate(1.4 -1.4)" fill="none" stroke={palette.waxLight} strokeWidth="2.1" strokeLinecap="round" opacity="0.55">
-                          {MOTIF_PATHS.map((d, i) => (
-                            <path key={i} d={d} />
-                          ))}
-                          <path d={MOTIF_GROOVE} strokeWidth="3" />
+
+                        {/* 3. Recessed circular stamp well */}
+                        <circle cx="60" cy="60" r="33" fill="url(#waxWellGrad)" />
+                        {/* Crisp lip-wall edge where the brass die pressed down */}
+                        <circle
+                          cx="60"
+                          cy="60"
+                          r="33"
+                          fill="none"
+                          stroke={palette.waxDark}
+                          strokeWidth="1.4"
+                          opacity="0.52"
+                        />
+                        {/* Fine engraved inner bezel ring in relief */}
+                        <circle
+                          cx="60.6"
+                          cy="60.7"
+                          r="29"
+                          fill="none"
+                          stroke={palette.waxDark}
+                          strokeWidth="0.9"
+                          opacity="0.48"
+                        />
+                        <circle
+                          cx="59.5"
+                          cy="59.4"
+                          r="29"
+                          fill="none"
+                          stroke={palette.waxLight}
+                          strokeWidth="0.85"
+                          opacity="0.5"
+                        />
+
+                        {/* 4. Delicate botanical olive/laurel sprig stamped in
+                            3D relief inside the recessed well (no ink, wax
+                            tones only: cast shadow down-right, highlight ridge
+                            up-left, raised wax body). */}
+                        <g aria-hidden>
+                          {/* Cast shadow layer */}
+                          <g transform="translate(0.9 1.1)" opacity="0.62">
+                            <path
+                              d={MOTIF_STEM}
+                              fill="none"
+                              stroke={palette.waxDark}
+                              strokeWidth="1.6"
+                              strokeLinecap="round"
+                            />
+                            {MOTIF_LEAVES.map((d, i) => (
+                              <path key={i} d={d} fill={palette.waxDark} />
+                            ))}
+                          </g>
+                          {/* Highlight catchlight ridge */}
+                          <g transform="translate(-0.7 -0.8)" opacity="0.68">
+                            <path
+                              d={MOTIF_STEM}
+                              fill="none"
+                              stroke={palette.waxLight}
+                              strokeWidth="1.4"
+                              strokeLinecap="round"
+                            />
+                            {MOTIF_LEAVES.map((d, i) => (
+                              <path key={i} d={d} fill={palette.waxLight} />
+                            ))}
+                          </g>
+                          {/* Raised wax-tone body */}
+                          <g>
+                            <path
+                              d={MOTIF_STEM}
+                              fill="none"
+                              stroke={mixHex(palette.wax, palette.waxLight, 0.72)}
+                              strokeWidth="1.35"
+                              strokeLinecap="round"
+                            />
+                            {MOTIF_LEAVES.map((d, i) => (
+                              <path
+                                key={i}
+                                d={d}
+                                fill={mixHex(palette.wax, palette.waxLight, 0.72)}
+                              />
+                            ))}
+                          </g>
                         </g>
+
+                        {/* 5. Satin beeswax micro-texture over the whole blob */}
+                        <g clipPath="url(#waxClip-blob)" style={{ mixBlendMode: "soft-light" }}>
+                          <rect
+                            width="120"
+                            height="120"
+                            filter="url(#waxSurface)"
+                            opacity="0.34"
+                          />
+                        </g>
+
+                        {/* 6. Bevelled fracture face along the split (hidden while sealed) */}
+                        <path
+                          d="M 65 0 L 55 26 L 66 52 L 53 80 L 63 120"
+                          fill="none"
+                          stroke={side === "left" ? palette.waxDark : palette.waxLight}
+                          strokeWidth={side === "left" ? 3.2 : 2.6}
+                          opacity={sealBroken ? (side === "left" ? 0.38 : 0.32) : 0}
+                        />
                       </g>
-                    </g>
-                  ))}
-                </svg>
-              </button>
-            </div>
+                    ))}
+                  </svg>
+                </button>
+              </div>
           </div>
 
           {/* soft contact shadow grounding the envelope on the backdrop */}
           <div
             aria-hidden
-            className="mt-5 h-3.5 w-full max-w-md rounded-full blur-md"
+            className="mt-5 h-3.5 w-full max-w-md rounded-full blur-md transition-opacity duration-700"
             style={{
               width: "min(100%, calc((100dvh - 12rem) * 1.5))",
-              background: withAlpha(palette.edge, 0.28),
+              background: withAlpha(palette.edge, 0.26),
+              opacity: isExpanding ? 0 : 1,
             }}
           />
         </div>
@@ -603,68 +813,45 @@ export default function EnvelopeIntro({
 }
 
 /**
- * Deterministic fleck fields for the handmade-paper and poured-wax
- * textures: tiny seeded pseudo-random specks (same on server and
- * client, so SSR never mismatches), light and dark, no direction.
+ * Delicate engraved botanical sprig (olive/laurel branch) strictly centered
+ * inside the recessed wax well (r ≤ 24 around 60,60) so it never collides
+ * with the raised outer rim. Rendered in three offset layers (shadow,
+ * highlight, raised wax body) so it reads as fine brass-die relief.
  */
-const seededFlecks = (seed: number, count: number, spread: number) => {
-  let s = seed;
-  const rnd = () => {
-    s = (s * 1103515245 + 12345) % 2147483648;
-    return s / 2147483648;
-  };
-  return Array.from({ length: count }, () => ({
-    x: rnd() * spread,
-    y: rnd() * spread,
-    r: 0.35 + rnd() * 1.05,
-    light: rnd() > 0.52,
-  }));
-};
+const MOTIF_STEM = "M 54 82 C 56 71 60 59 62 41";
 
-/** Specks over a 0–100 field (the paper fleck overlays' viewBox). */
-const PAPER_FLECKS = seededFlecks(7, 90, 100);
-/** Pits/specks over the wax seal's 0–120 field. */
-const WAX_FLECKS = seededFlecks(23, 42, 120).map((f) => ({ ...f, x: f.x, y: f.y }));
-
-/**
- * The wax sprig, in the seal's 120×120 field: a hand-stamped flower head
- * (six unequal pointed petals radiating from a knot) upper-left, one
- * large pointed-oval leaf with a raised central vein lower-right, and
- * the faint stem joining them. Stroke-only — rendered twice, offset
- * dark/light, so it reads as embossed relief in the wax tone itself.
- */
-const MOTIF_PATHS: string[] = [
-  // Flower petals (unequal, radiating from the knot at ~52,44)
-  "M52 44 Q64 26 71 15 Q60 28 55 41", // NNE, longest
-  "M50 42 Q38 30 33 20 Q44 28 53 39", // WNW, long and narrow
-  "M56 42 Q74 34 88 35 Q72 44 58 46", // E
-  "M57 47 Q74 52 86 61 Q70 60 58 52", // SE, smaller
-  "M51 48 Q38 56 27 55 Q40 48 50 45", // W
-  "M54 49 Q46 62 36 70 Q48 62 55 53", // SSW, merging toward the stem
-  // Large leaf, centre-right below the flower
-  "M64 66 C84 60 103 72 104 87 C105 101 90 110 74 106 C61 103 55 84 64 66 Z",
-  // Leaf veins: central NW→SE vein + two faint branches
-  "M67 70 Q83 82 98 90",
-  "M79 79 Q87 76 95 81",
-  "M85 87 Q93 85 100 90",
-  // Faint stem from flower base to the leaf's tip
-  "M56 52 Q60 60 64 66",
+const MOTIF_LEAVES: string[] = [
+  // Crown bud at the apex
+  "M 62 41 C 59.5 36.5 60.5 32.5 63 31 C 65 33.5 64.5 37.5 62 41 Z",
+  // Upper-left & upper-right pair
+  "M 61 46 C 55.5 44 52 40.5 51 37 C 55 37.5 59 41 61 46 Z",
+  "M 61.5 48 C 66.5 45.5 70.5 43 72.5 39.5 C 68.5 39.5 64 43 61.5 48 Z",
+  // Mid-left & mid-right pair
+  "M 59.5 56 C 52.5 54 48 50.5 46 46.5 C 51 46.5 56.5 50.5 59.5 56 Z",
+  "M 60 58 C 66.5 56 72 53 75 49 C 70 49 64 52.5 60 58 Z",
+  // Lower-left & lower-right pair
+  "M 57 67 C 49.5 66 44.5 63 42 58.5 C 47.5 58 53.5 61.5 57 67 Z",
+  "M 58 69 C 65 67.5 71 64.5 74 60.5 C 69 60.5 62.5 63.5 58 69 Z",
+  // Base accent leaf
+  "M 55.5 76 C 50 76 46.5 74 44.5 70.5 C 49 70 53 72.5 55.5 76 Z",
 ];
 
-/** The long diagonal groove leading from the motif to the lower-left. */
-const MOTIF_GROOVE = "M-4 44 L62 98";
-
 /**
- * Irregular wax-blob outline: a smooth closed curve through twelve points
- * whose radii vary deterministically, so the seal reads as poured wax
- * without a displacement filter (which would seam along the fracture).
+ * Organic poured-wax pool outline: 20 evenly spaced angles modulated by
+ * low-frequency harmonics so the perimeter has natural molten surface
+ * tension (1–2 gentle lobes, never spiky or lumpy) and stays deterministic
+ * across SSR and client without a displacement filter.
  */
 const WAX_BLOB: string = (() => {
-  const radii = [45, 49, 42, 47, 50, 43, 46, 41, 48, 44, 50, 42, 47, 45];
-  const jitter = [0, 6, -4, 8, -6, 4, -2, 7, -5, 3, -7, 5, -3, 6];
-  const pts = radii.map((r, i) => {
-    const a = ((-90 + i * (360 / radii.length) + jitter[i]) * Math.PI) / 180;
-    return [60 + r * Math.cos(a), 60 + r * Math.sin(a)] as const;
+  const n = 20;
+  const pts = Array.from({ length: n }, (_, i) => {
+    const theta = (i * 2 * Math.PI) / n;
+    const r =
+      49.2 +
+      2.3 * Math.cos(2 * theta - 0.55) +
+      1.6 * Math.sin(3 * theta + 0.85) +
+      0.85 * Math.cos(5 * theta - 0.35);
+    return [60 + r * Math.cos(theta), 60 + r * Math.sin(theta)] as const;
   });
   const mid = (a: readonly [number, number], b: readonly [number, number]) =>
     `${((a[0] + b[0]) / 2).toFixed(1)} ${((a[1] + b[1]) / 2).toFixed(1)}`;
