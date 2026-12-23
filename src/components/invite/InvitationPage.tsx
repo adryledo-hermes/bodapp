@@ -87,6 +87,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
     <EnvelopeIntro
       primary={primary}
       accent={accent}
+      background={background}
       coupleTitle={coupleTitle}
       cardDate={cardDate}
       envelopeDate={cardDate}
