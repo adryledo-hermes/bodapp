@@ -27,6 +27,32 @@ export function normalizeHex(input: string): string | null {
   return `#${full}`;
 }
 
+const CANONICAL_HEX_RE = /^#?([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/**
+ * Canonical "#rrggbb" for any stored colour spelling the picker accepts
+ * or legacy/backup data may carry: optional "#", 3/4/6/8 hex digits,
+ * surrounding whitespace. Alpha digits (4th / last pair) are dropped so
+ * every renderer — sheet, page, envelope palette, wax — derives from one
+ * opaque value instead of some falling back to a default cream that
+ * reads as the background colour. Anything else -> null.
+ */
+export function canonicalHexColor(input: string): string | null {
+  const match = CANONICAL_HEX_RE.exec(input.trim());
+  if (!match) return null;
+  let raw = match[1].toLowerCase();
+  if (raw.length === 4) raw = raw.slice(0, 3);
+  if (raw.length === 8) raw = raw.slice(0, 6);
+  const full =
+    raw.length === 3
+      ? raw
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : raw;
+  return `#${full}`;
+}
+
 export function hexToRgb(input: string): Rgb | null {
   const hex = normalizeHex(input);
   if (!hex) return null;
@@ -309,10 +335,10 @@ export function envelopePaletteFor(
   backgroundInput?: string | null,
   textInput?: string | null
 ): EnvelopePalette {
-  const primary = normalizeHex(primaryInput) ?? FALLBACK_PRIMARY_HEX;
-  const accent = normalizeHex(accentInput) ?? FALLBACK_ACCENT_HEX;
-  const chosenBackground = normalizeHex(backgroundInput ?? "");
-  const chosenText = normalizeHex(textInput ?? "");
+  const primary = canonicalHexColor(primaryInput) ?? FALLBACK_PRIMARY_HEX;
+  const accent = canonicalHexColor(accentInput) ?? FALLBACK_ACCENT_HEX;
+  const chosenBackground = canonicalHexColor(backgroundInput ?? "");
+  const chosenText = canonicalHexColor(textInput ?? "");
 
   const paper = primary;
   const backdrop = chosenBackground ?? mixHex(accent, "#ffffff", 0.3);

@@ -7,7 +7,7 @@
  * exact same markup instead of a hand-written approximation.
  */
 import { useState } from "react";
-import { isValidHexColor } from "@/lib/invitation";
+import { canonicalHexColor } from "@/lib/color";
 import type { InvitationView } from "@/lib/invitation-public";
 import { mergeCustomTags } from "@/lib/guests";
 import { translate, type Locale } from "@/lib/i18n";
@@ -32,13 +32,11 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
 
   const t = (key: string) => translate(locale, key);
 
-  // Same validation + fallbacks as InvitationSheet, so the envelope the
-  // guest sees first wears exactly the colours the sheet (and therefore
-  // the template preview) uses. Empty stored values count as missing:
-  // `isValidHexColor("")` is true, but an empty style would silently fall
-  // back to inherited page colours instead of the role colour.
+  // Same canonicalization + fallbacks as InvitationSheet, so the envelope
+  // the guest sees first (wax, pocket print) wears exactly the colours
+  // the sheet — and therefore the template preview — uses.
   const chosenColor = (value: string, fallback: string) =>
-    value && isValidHexColor(value) ? value : fallback;
+    canonicalHexColor(value) ?? fallback;
   const primary = chosenColor(content.colors.primary, FALLBACK_PRIMARY);
   const accent = chosenColor(content.colors.accent, FALLBACK_ACCENT);
   const background = chosenColor(content.colors.background, FALLBACK_BACKGROUND);

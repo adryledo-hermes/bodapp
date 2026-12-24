@@ -11,7 +11,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
-  isValidHexColor,
   isSectionVisible,
   type SectionKey,
 } from "@/lib/invitation";
@@ -21,7 +20,7 @@ import {
   type InvitationView,
 } from "@/lib/invitation-public";
 import { translate, type Locale } from "@/lib/i18n";
-import { mixHex, withAlpha } from "@/lib/color";
+import { canonicalHexColor, mixHex, withAlpha } from "@/lib/color";
 import {
   buildCalendarEvent,
   buildGoogleCalendarUrl,
@@ -73,11 +72,11 @@ export default function InvitationSheet({
     [locale]
   );
 
-  // Empty stored values count as missing (`isValidHexColor("")` is true,
-  // but an empty style would silently inherit surrounding colours), so
-  // every role falls back the same way in the previews and the real page.
+  // Every role is canonicalized ("#rrggbb") before use, so a stored
+  // accent in any spelling the picker accepts paints as chosen here —
+  // never as a default cream that reads as the background colour.
   const chosenColor = (value: string, fallback: string) =>
-    value && isValidHexColor(value) ? value : fallback;
+    canonicalHexColor(value) ?? fallback;
   const primary = chosenColor(content.colors.primary, FALLBACK_PRIMARY);
   const accent = chosenColor(content.colors.accent, FALLBACK_ACCENT);
   // The four colour roles: primary (buttons/header/envelope), accent (text

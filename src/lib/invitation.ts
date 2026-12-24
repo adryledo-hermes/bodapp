@@ -7,6 +7,7 @@
  * template content itself carries the invitation copy (names, message, date,
  * venue, colours, custom sections).
  */
+import { canonicalHexColor } from "./color";
 
 export interface TemplateColors {
   /** Buttons + header background, and the envelope's own colour. */
@@ -83,8 +84,18 @@ export function normalizeTemplateContent(raw: unknown): TemplateContent {
       ? (r.colors as Record<string, unknown>)
       : {};
 
-  const pickColor = (key: string, fallback: string): string =>
-    typeof colorsRaw[key] === "string" ? (colorsRaw[key] as string) : fallback;
+  // Stored colours are canonicalized to "#rrggbb" so every renderer
+  // (sheet, page, envelope, wax) paints the chosen colour: legacy/backup
+  // spellings without "#", shorthand, padded or alpha-suffixed values
+  // previously failed the strict "#hex" gate on the real page and fell
+  // back to a cream accent that read as the background colour, while the
+  // editor swatch (which normalizes) still showed the chosen colour.
+  const pickColor = (key: string, fallback: string): string => {
+    const raw = colorsRaw[key];
+    return typeof raw === "string"
+      ? (canonicalHexColor(raw) ?? fallback)
+      : fallback;
+  };
 
   return {
     titleA: pickString("titleA", DEFAULT_TEMPLATE.titleA),

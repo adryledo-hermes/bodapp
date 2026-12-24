@@ -78,6 +78,16 @@ describe("envelopePaletteFor", () => {
     expect(derived.ink).toBe(legacy.ink);
   });
 
+  it("paints the wax and pocket print in the chosen accent, never the background", () => {
+    // Non-canonical spellings (no "#", alpha suffix) canonicalize to the
+    // chosen accent instead of falling back to the house cream, which
+    // reads as the Fondo colour on the seal.
+    const p = envelopePaletteFor("44546B", "7C3746");
+    expect(p.paper).toBe("#44546b");
+    expect(p.wax).toBe("#7c3746");
+    expect(envelopePaletteFor("#44546B", "#7C374680").wax).toBe("#7c3746");
+  });
+
   it("changes when the template changes (no fixed palette)", () => {
     const rose = envelopePaletteFor("#B76E79", "#F7E7CE");
     const sage = envelopePaletteFor("#7D8471", "#F3EFE8");

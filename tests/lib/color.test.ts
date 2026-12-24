@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canonicalHexColor,
   WEDDING_COLOR_SUGGESTIONS,
   formatRgb,
   hexToRgb,
@@ -30,6 +31,23 @@ describe("normalizeHex", () => {
     expect(normalizeHex("#12345")).toBeNull();
     expect(normalizeHex("#gggggg")).toBeNull();
     expect(normalizeHex("rgb(1,2,3)")).toBeNull();
+  });
+});
+
+describe("canonicalHexColor", () => {
+  it("canonicalizes every picker/legacy spelling to #rrggbb", () => {
+    expect(canonicalHexColor("7C3746")).toBe("#7c3746");
+    expect(canonicalHexColor("#abc")).toBe("#aabbcc");
+    expect(canonicalHexColor("  #A1B2C3  ")).toBe("#a1b2c3");
+    // Alpha digits are dropped so all renderers share one opaque value.
+    expect(canonicalHexColor("#abcf")).toBe("#aabbcc");
+    expect(canonicalHexColor("#7c374680")).toBe("#7c3746");
+  });
+
+  it("rejects empty and non-hex values", () => {
+    expect(canonicalHexColor("")).toBeNull();
+    expect(canonicalHexColor("red")).toBeNull();
+    expect(canonicalHexColor("#12345")).toBeNull();
   });
 });
 
