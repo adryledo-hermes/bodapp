@@ -22,6 +22,12 @@ import {
 } from "@/lib/invitation-public";
 import { translate, type Locale } from "@/lib/i18n";
 import { mixHex, withAlpha } from "@/lib/color";
+import {
+  buildCalendarEvent,
+  buildIcsCalendarEvent,
+  calendarFilename,
+  mapsSearchUrl,
+} from "@/lib/calendar";
 import GuestCard from "./GuestCard";
 import { initDraft, type GuestDraft } from "./guest-draft";
 
@@ -112,10 +118,73 @@ export default function InvitationSheet({
     return { days, hours, minutes };
   })();
 
-  const coupleTitle =
+  const coupleNames =
     [content.titleA, content.titleB].filter(Boolean).join(" & ") ||
-    [wedding.coupleNameA, wedding.coupleNameB].filter(Boolean).join(" & ") ||
-    t("inv.ours");
+    [wedding.coupleNameA, wedding.coupleNameB].filter(Boolean).join(" & ");
+
+  const coupleTitle = coupleNames || t("inv.ours");
+
+  // "Save the date" payload: the invitation's own date/time/venue plus the
+  // details a guest needs on the day. Built here so the public page and both
+  // previews offer exactly the same event; the invitation URL is attached
+  // only on the real page (a preview's address is the panel, not the invite).
+  const calendarEvent = (() => {
+    const labelled = (label: string, value?: string | null) =>
+      value?.trim() ? `${label}: ${value.trim()}` : null;
+    const parsedDate = content.date
+      ? new Date(`${content.date}T00:00`)
+      : null;
+    const dateText =
+      parsedDate && !Number.isNaN(parsedDate.getTime())
+        ? parsedDate.toLocaleDateString(locale === "en" ? "en-GB" : "es-ES", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })
+        : content.date;
+    const mapsUrl = mapsSearchUrl(content.venue);
+    const description = [
+      content.message,
+      labelled(t("inv.dateLabel"), dateText),
+      labelled(t("inv.timeLabel"), content.time),
+      labelled(t("inv.venueLabel"), content.venue),
+      mapsUrl ? `Google Maps: ${mapsUrl}` : null,
+      labelled(t("inv.scheduleTitle"), content.schedule),
+      labelled(t("inv.dressCodeLabel"), content.dressCode),
+      labelled(t("inv.directionsTitle"), content.directions),
+      labelled(t("inv.accommodationTitle"), content.accommodation),
+    ]
+      .filter(Boolean)
+      .join("\n");
+    return buildCalendarEvent({
+      title: coupleNames
+        ? t("inv.calendarTitle", { couple: coupleNames })
+        : t("inv.ours"),
+      date: content.date,
+      time: content.time,
+      venue: content.venue,
+      description,
+    });
+  })();
+
+  function handleSaveTheDate() {
+    if (!calendarEvent) return;
+    const event = {
+      ...calendarEvent,
+      url: onSubmit && typeof window !== "undefined" ? window.location.href : "",
+    };
+    const blob = new Blob([buildIcsCalendarEvent(event)], {
+      type: "text/calendar;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = calendarFilename(event);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   const adults = invitees.filter((g) => !g.isChild);
   const children = invitees.filter((g) => g.isChild);
@@ -322,6 +391,16 @@ export default function InvitationSheet({
                   <span className="text-[10px] uppercase tracking-wider">{t("inv.minutes")}</span>
                 </div>
               </div>
+              {calendarEvent && (
+                <button
+                  type="button"
+                  onClick={handleSaveTheDate}
+                  className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold shadow-sm transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                  style={{ backgroundColor: primary, color: accent }}
+                >
+                  📅 {t("inv.saveTheDate")}
+                </button>
+              )}
             </section>
           ) : null
         )}
