@@ -115,7 +115,12 @@ export default function InvitationDetail({
     invitees: guestList,
     greeting: "",
     bankAccount: bankAccount || null,
-    inline: { imageUrl: content.imageUrl || null },
+    // Mirror the real page: the sheet paints inline.imageUrl, so a
+    // template-only image must reach it here too.
+    inline: {
+      imageUrl:
+        content.imageUrl || normalizeTemplateContent(templateContent).imageUrl,
+    },
     musicGenres: musicGenresOf({ musicGenres }),
   };
 

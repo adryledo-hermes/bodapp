@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
   buildInvitationView,
@@ -138,6 +139,27 @@ describe("buildInvitationView", () => {
     expect(view.inline.imageUrl).toBe("/own.jpg");
   });
 
+  it("inherits the template image when the invitation has none of its own", () => {
+    const tpl = { imageUrl: "/base.jpg", mapUrl: "https://maps.example/embed" };
+    // An invitation content object with no image must not shadow it.
+    const emptyInline = buildInvitationView({
+      wedding,
+      template: tpl,
+      invitation,
+      inline: { message: "Personal" },
+      guests: [baseGuest],
+    });
+    expect(emptyInline.inline.imageUrl).toBe("/base.jpg");
+    expect(emptyInline.content.mapUrl).toBe("https://maps.example/embed");
+    const noInline = buildInvitationView({
+      wedding,
+      template: tpl,
+      invitation,
+      guests: [baseGuest],
+    });
+    expect(noInline.inline.imageUrl).toBe("/base.jpg");
+  });
+
   it("bankHelp: the invitation override wins, blank follows the template", () => {
     const tpl = { bankHelp: "Texto de la plantilla" };
     const following = buildInvitationView({
@@ -156,5 +178,32 @@ describe("buildInvitationView", () => {
       guests: [baseGuest],
     });
     expect(overridden.content.bankHelp).toBe("Texto propio");
+  });
+});
+
+describe("real page template resolution wiring", () => {
+  it("loads the invitation's templateId so the linked template renders", () => {
+    const src = readFileSync(
+      new URL("../../src/lib/otp-flow-db.ts", import.meta.url),
+      "utf8"
+    );
+    // Without templateId in the select, loadPublicInvitationView always
+    // fell back to the wedding's first-by-name template (default grey/
+    // white, no image, no map) regardless of the invitation's link.
+    expect(src).toContain("templateId: true");
+    expect(src).toContain("templateId: string | null");
+  });
+
+  it("feeds the template image to the detail preview's inline slot", () => {
+    const src = readFileSync(
+      new URL(
+        "../../src/components/invitations/InvitationDetail.tsx",
+        import.meta.url
+      ),
+      "utf8"
+    );
+    expect(src).toContain(
+      "content.imageUrl || normalizeTemplateContent(templateContent).imageUrl"
+    );
   });
 });

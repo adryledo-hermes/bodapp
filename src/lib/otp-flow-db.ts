@@ -33,12 +33,24 @@ const sharedRateLimiter = createPhoneRateLimiter({
 export async function findInvitationByToken(
   token: string
 ): Promise<
-  | { id: string; weddingId: string; acceptedPhones: string[]; content: unknown }
+  | {
+      id: string;
+      weddingId: string;
+      templateId: string | null;
+      acceptedPhones: string[];
+      content: unknown;
+    }
   | null
 > {
   return prisma.invitation.findUnique({
     where: { id: token },
-    select: { id: true, weddingId: true, acceptedPhones: true, content: true },
+    select: {
+      id: true,
+      weddingId: true,
+      templateId: true,
+      acceptedPhones: true,
+      content: true,
+    },
   });
 }
 

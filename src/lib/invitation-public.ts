@@ -204,7 +204,11 @@ export function buildInvitationView(params: {
     greeting: buildGreeting(invitees),
     bankAccount: params.wedding.bankAccount ?? null,
     inline: {
-      imageUrl: params.inline ? inline.imageUrl : base.imageUrl,
+      // Per-invitation image wins; blank/absent inherits the template's
+      // design image. (Testing `params.inline` truthiness instead dropped
+      // the template image whenever the invitation carried any content
+      // object at all — i.e. always.)
+      imageUrl: inline.imageUrl || base.imageUrl,
     },
     musicGenres: musicGenresOf(params.wedding),
   };
