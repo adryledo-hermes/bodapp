@@ -4,6 +4,35 @@ import { prisma } from "@/lib/db";
 import { requireSession } from "@/lib/auth-guard";
 import { invitationContentSchema } from "@/lib/invitation-inline";
 import { stripInvitationText } from "@/lib/invitation-sync";
+import { publicPlateOf, type InviteeGuest } from "@/lib/invitation-public";
+
+/** Guest fields the panel preview needs, plated exactly like the invitaciones
+ *  page (`publicPlateOf` + phone): `fullName` on the plate IS the name shown
+ *  on the invitation (alias when filled, else nickname) — raw rows would put
+ *  the nickname back in the preview. */
+const GUEST_PLATE_SELECT = {
+  id: true,
+  fullName: true,
+  alias: true,
+  phone: true,
+  isChild: true,
+  allergies: true,
+  musicPrefs: true,
+  favoriteSong: true,
+  plusOneAllowed: true,
+  plusOneName: true,
+  rsvpStatus: true,
+  needsAccommodation: true,
+} as const;
+
+function plateGuests<T extends { phone: string | null }>(guests: T[]) {
+  // Duck-typed select: fields `publicPlateOf` never reads (paperInvitation,
+  // tableId, notes) are not selected — same as the invitaciones page.
+  return guests.map((g) => ({
+    ...publicPlateOf(g as unknown as InviteeGuest),
+    phone: g.phone,
+  }));
+}
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -23,13 +52,15 @@ export async function GET(_req: Request, { params }: Ctx) {
   const invitation = await prisma.invitation.findFirst({
     where: { id, weddingId: auth.session.weddingId },
     include: {
-      guests: { select: { id: true, fullName: true, phone: true } },
+      guests: { select: GUEST_PLATE_SELECT },
     },
   });
   if (!invitation) {
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
-  return NextResponse.json({ invitation });
+  return NextResponse.json({
+    invitation: { ...invitation, guests: plateGuests(invitation.guests) },
+  });
 }
 
 /**
@@ -117,10 +148,12 @@ export async function PATCH(req: Request, { params }: Ctx) {
       ...(hasSent ? { sent: Boolean(bodyObj.sent) } : {}),
     },
     include: {
-      guests: { select: { id: true, fullName: true, phone: true } },
+      guests: { select: GUEST_PLATE_SELECT },
     },
   });
-  return NextResponse.json({ invitation });
+  return NextResponse.json({
+    invitation: { ...invitation, guests: plateGuests(invitation.guests) },
+  });
 }
 
 /**
