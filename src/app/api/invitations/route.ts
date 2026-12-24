@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { requireSession, tenantWhere } from "@/lib/auth-guard";
 import { z } from "zod";
-import { buildAcceptedPhones } from "@/lib/invitations";
+import { buildAcceptedPhones, INVITATION_GUEST_ORDER } from "@/lib/invitations";
 import { pickTemplate } from "@/lib/invitation-template-pick";
 import { publicPlateOf, type InviteeGuest } from "@/lib/invitation-public";
 
@@ -60,7 +60,7 @@ export async function GET() {
   const invitations = await prisma.invitation.findMany({
     where: tenantWhere(auth.session),
     include: {
-      guests: { select: GUEST_PLATE_SELECT },
+      guests: { select: GUEST_PLATE_SELECT, orderBy: INVITATION_GUEST_ORDER },
       _count: { select: { otpCodes: true } },
     },
     orderBy: { createdAt: "desc" },
@@ -125,6 +125,17 @@ export async function POST(req: Request) {
   }
 
   const invitation = await prisma.$transaction(async (tx) => {
+    // Stamp the order the guests were picked in (the create form sends the
+    // ids in click order): their names print in this order unless the
+    // couple reorders them in the invitation editor.
+    await Promise.all(
+      parsed.data.guestIds.map((guestId, index) =>
+        tx.guest.update({
+          where: { id: guestId },
+          data: { invitationOrder: index },
+        })
+      )
+    );
     const created = await tx.invitation.create({
       data: {
         weddingId: auth.session.weddingId,
@@ -136,7 +147,9 @@ export async function POST(req: Request) {
         // per-invitation edits are stored here.
         content: undefined,
       },
-      include: { guests: { select: GUEST_PLATE_SELECT } },
+      include: {
+        guests: { select: GUEST_PLATE_SELECT, orderBy: INVITATION_GUEST_ORDER },
+      },
     });
     return created;
   });

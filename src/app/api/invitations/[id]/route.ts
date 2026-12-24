@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/auth-guard";
 import { invitationContentSchema } from "@/lib/invitation-inline";
 import { stripInvitationText } from "@/lib/invitation-sync";
 import { publicPlateOf, type InviteeGuest } from "@/lib/invitation-public";
+import { INVITATION_GUEST_ORDER } from "@/lib/invitations";
 
 /** Guest fields the panel preview needs, plated exactly like the invitaciones
  *  page (`publicPlateOf` + phone): `fullName` on the plate IS the name shown
@@ -52,7 +53,7 @@ export async function GET(_req: Request, { params }: Ctx) {
   const invitation = await prisma.invitation.findFirst({
     where: { id, weddingId: auth.session.weddingId },
     include: {
-      guests: { select: GUEST_PLATE_SELECT },
+      guests: { select: GUEST_PLATE_SELECT, orderBy: INVITATION_GUEST_ORDER },
     },
   });
   if (!invitation) {
@@ -138,6 +139,44 @@ export async function PATCH(req: Request, { params }: Ctx) {
   const writesContent =
     wantsTemplateText || Object.keys(parsed.data as object).length > 0;
 
+  // Guest order: the full ordered id list of THIS invitation's guests, as
+  // arranged with the editor's up/down controls. Anything else (foreign,
+  // missing, duplicated ids) is rejected — ordering must never move a guest
+  // onto another invitation or drop one silently.
+  let guestOrder: string[] | null = null;
+  if (bodyObj.guestOrder !== undefined) {
+    const ids = bodyObj.guestOrder;
+    if (
+      !Array.isArray(ids) ||
+      ids.some((v) => typeof v !== "string") ||
+      new Set(ids).size !== ids.length
+    ) {
+      return NextResponse.json({ error: "invalid guest order" }, { status: 400 });
+    }
+    const currentGuests = await prisma.guest.findMany({
+      where: { invitationId: id, weddingId: auth.session.weddingId },
+      select: { id: true },
+    });
+    const currentIds = new Set(currentGuests.map((g) => g.id));
+    if (
+      ids.length !== currentIds.size ||
+      (ids as string[]).some((guestId) => !currentIds.has(guestId))
+    ) {
+      return NextResponse.json({ error: "invalid guest order" }, { status: 400 });
+    }
+    guestOrder = ids as string[];
+  }
+  if (guestOrder) {
+    await prisma.$transaction(
+      guestOrder.map((guestId, index) =>
+        prisma.guest.update({
+          where: { id: guestId },
+          data: { invitationOrder: index },
+        })
+      )
+    );
+  }
+
   const invitation = await prisma.invitation.update({
     where: { id },
     data: {
@@ -148,7 +187,7 @@ export async function PATCH(req: Request, { params }: Ctx) {
       ...(hasSent ? { sent: Boolean(bodyObj.sent) } : {}),
     },
     include: {
-      guests: { select: GUEST_PLATE_SELECT },
+      guests: { select: GUEST_PLATE_SELECT, orderBy: INVITATION_GUEST_ORDER },
     },
   });
   return NextResponse.json({

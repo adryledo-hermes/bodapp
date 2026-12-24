@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildInvitationView,
   invitationNameOf,
+  joinGuestNames,
   publicPlateOf,
   type InviteeGuest,
 } from "../../src/lib/invitation-public";
@@ -59,6 +60,22 @@ describe("publicPlateOf", () => {
     expect(
       publicPlateOf(sampleGuest({ fullName: "Mari", alias: "  " })).fullName,
     ).toBe("Mari");
+  });
+});
+
+describe("joinGuestNames", () => {
+  it("joins with commas and the conjunction only before the last name", () => {
+    expect(joinGuestNames([], "y")).toBe("");
+    expect(joinGuestNames(["Ana"], "y")).toBe("Ana");
+    expect(joinGuestNames(["Ana", "Luis"], "y")).toBe("Ana y Luis");
+    expect(joinGuestNames(["Ana", "Luis", "María"], "y")).toBe("Ana, Luis y María");
+    expect(joinGuestNames(["Ana", "Luis", "María", "Rosa"], "and")).toBe(
+      "Ana, Luis, María and Rosa"
+    );
+  });
+
+  it("drops blank names", () => {
+    expect(joinGuestNames(["", " Ana ", "  "], "y")).toBe("Ana");
   });
 });
 

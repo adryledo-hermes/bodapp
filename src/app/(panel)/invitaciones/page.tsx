@@ -6,6 +6,7 @@ import { normalizeTemplateContent } from "@/lib/invitation";
 import { publicPlateOf } from "@/lib/invitation-public";
 import { pickTemplate } from "@/lib/invitation-template-pick";
 import { invitationTextDiffers } from "@/lib/invitation-sync";
+import { INVITATION_GUEST_ORDER } from "@/lib/invitations";
 import { getLocale } from "@/lib/locale-server";
 import { translate } from "@/lib/i18n";
 
@@ -42,6 +43,7 @@ export default async function InvitacionesPage() {
             rsvpStatus: true,
             needsAccommodation: true,
           },
+          orderBy: INVITATION_GUEST_ORDER,
         },
       },
       orderBy: { createdAt: "desc" },

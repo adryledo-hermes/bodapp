@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildAcceptedPhones, invitationHasPhone } from "../../src/lib/invitations";
+import {
+  buildAcceptedPhones,
+  invitationHasPhone,
+  sendRecipients,
+} from "../../src/lib/invitations";
 
 describe("buildAcceptedPhones", () => {
   it("collects each guest's phone in guest order", () => {
@@ -36,6 +40,26 @@ describe("buildAcceptedPhones", () => {
 
   it("returns an empty list for no guests", () => {
     expect(buildAcceptedPhones([])).toEqual([]);
+  });
+});
+
+describe("sendRecipients", () => {
+  it("lists each distinct number once, in invitation order, skipping phoneless guests", () => {
+    const guests = [
+      { id: "g1", fullName: "Ana", phone: "+34600000001" },
+      { id: "g2", fullName: "Luis", phone: null },
+      { id: "g3", fullName: "María", phone: " +34600000001 " },
+      { id: "g4", fullName: "Rosa", phone: "+34600000002" },
+    ];
+    expect(sendRecipients(guests)).toEqual([
+      { guestId: "g1", name: "Ana", phone: "+34600000001" },
+      { guestId: "g4", name: "Rosa", phone: "+34600000002" },
+    ]);
+  });
+
+  it("is empty when nobody has a phone", () => {
+    expect(sendRecipients([{ id: "g1", fullName: "Ana", phone: "" }])).toEqual([]);
+    expect(sendRecipients([])).toEqual([]);
   });
 });
 

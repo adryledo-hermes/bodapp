@@ -112,6 +112,19 @@ export function invitationNameOf(g: {
   return g.alias?.trim() ? g.alias.trim() : g.fullName;
 }
 
+/**
+ * Join invitee names the way Spanish/English prose does: commas between all
+ * but the last pair, and the conjunction ("y" / "and", from i18n) before the
+ * final name — "A", "A y B", "A, B y C". Empty/blank names are dropped.
+ */
+export function joinGuestNames(names: string[], conjunction: string): string {
+  const clean = names.map((n) => n.trim()).filter(Boolean);
+  if (clean.length === 0) return "";
+  if (clean.length === 1) return clean[0];
+  const conj = conjunction.trim() || "y";
+  return `${clean.slice(0, -1).join(", ")} ${conj} ${clean[clean.length - 1]}`;
+}
+
 /** The couple's public identity. */
 export interface PublicWedding {
   coupleNameA: string;

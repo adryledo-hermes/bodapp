@@ -4,13 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { PublicGuest } from "@/lib/invitation-public";
 import { translate, type Locale } from "@/lib/i18n";
-import { buildInvitationUrl } from "@/lib/qr";
-import { ensureInternational } from "@/lib/phone-prefix";
 import { invitationHasPhone } from "@/lib/invitations";
 import { matchesGuestSearch } from "@/lib/guest-view";
 import { invitationTextDiffers } from "@/lib/invitation-sync";
 import type { TemplateContent } from "@/lib/invitation";
 import InvitationDetail from "./InvitationDetail";
+import SendInvitationButton from "./SendInvitationButton";
 
 /** A guest selectable for grouping into an invitation. */
 export interface InviteeOption {
@@ -164,24 +163,6 @@ export default function InvitationsManager({
     translate(locale, key, vars);
   const inputClassName =
     "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none";
-
-  /** Build a wa.me deep link prefilling the message with the invitation link. */
-  function whatsappShareLink(inv: ManagerInvitation): string | null {
-    const firstWithPhone = inv.guests.find(
-      (g) => g.phone && g.phone.trim().length > 0
-    );
-    if (!firstWithPhone?.phone || !slug) return null;
-    const url = buildInvitationUrl({
-      baseUrl,
-      slug,
-      invitationId: inv.id,
-    });
-    const text = t("invman.whatsappMessage", { url });
-    const e164 = ensureInternational(firstWithPhone.phone);
-    if (!e164) return null;
-    // wa.me expects just the digits (no leading "+").
-    return `https://wa.me/${encodeURIComponent(e164.replace(/^\+/, ""))}?text=${encodeURIComponent(text)}`;
-  }
 
   function toggleGuest(id: string) {
     setSelected((prev) => {
@@ -515,19 +496,14 @@ export default function InvitationsManager({
                     </>
                   );
                 }
-                const wa = whatsappShareLink(inv);
-                const fallback = slug
-                  ? buildInvitationUrl({ baseUrl, slug, invitationId: inv.id })
-                  : null;
                 return (
-                  <a
-                    href={wa ?? fallback ?? "#"}
-                    target="_blank"
-                    rel="noopener"
-                    className="mt-4 inline-flex justify-center rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
-                  >
-                    {t("invman.sendInvitation")}
-                  </a>
+                  <SendInvitationButton
+                    guests={inv.guests}
+                    invitationId={inv.id}
+                    slug={slug}
+                    baseUrl={baseUrl}
+                    locale={locale}
+                  />
                 );
               })()}
               <label className="mt-2 flex cursor-pointer items-center justify-between gap-2 text-sm">

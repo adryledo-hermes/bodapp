@@ -128,6 +128,9 @@ model Guest {
   // creation: pick several guests → one invitation with all their phones).
   invitation   Invitation? @relation(fields: [invitationId], references: [id])
   invitationId String?
+  /** Position among this invitation's guests (the order names are printed
+   *  in on the invitation); 0 = unordered legacy rows fall back to createdAt. */
+  invitationOrder Int @default(0)
 
   @@index([weddingId])
   @@index([tableId])
