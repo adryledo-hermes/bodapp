@@ -8,9 +8,11 @@ import { translate, type Locale } from "@/lib/i18n";
  * EnvelopeIntro — a tactile wedding envelope in cotton rag paper sealed
  * with a poured wax botanical stamp. Colours derive from the active
  * template (see `envelopePaletteFor` in lib/color.ts): the envelope wears
- * the template primary, the wax seal and pocket print wear the accent, and
+ * template primary, the wax seal and pocket print wear the accent, and
  * the emerging invitation sheet expands into the template's background so
- * the transition into the full invitation is seamless.
+ * the transition into the full invitation is seamless. The primary, accent,
+ * background and text are worn verbatim — never nudged — so the envelope
+ * matches the colours chosen in the template preview.
  *
  * Flat z-index stacking (no preserve-3d): back z1 · card z2 (→z10 once it
  * clears the pocket) · pocket z3 · flap z4→z1 (swapped as it passes
@@ -40,6 +42,8 @@ interface EnvelopeIntroProps {
   accent: string;
   /** Template invitation background so the expanding sheet matches the page. */
   background?: string;
+  /** Template main-text colour for the card heading; derived when absent. */
+  text?: string;
   coupleTitle: string;
   /** Optional short date line for the card (e.g. "12 · septiembre · 2026"). */
   cardDate?: string;
@@ -67,6 +71,7 @@ export default function EnvelopeIntro({
   primary,
   accent,
   background,
+  text,
   coupleTitle,
   cardDate,
   envelopeDate,
@@ -80,7 +85,7 @@ export default function EnvelopeIntro({
   const startedAt = useRef(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const t = useCallback((key: string) => translate(locale, key), [locale]);
-  const palette = envelopePaletteFor(primary, accent);
+  const palette = envelopePaletteFor(primary, accent, background, text);
   const sheetBg = background || palette.card;
 
   // Fine 1:1 cotton rag paper tooth + subtle horizontal laid fibres,
@@ -465,8 +470,7 @@ export default function EnvelopeIntro({
                   }}
                 />
                 {/* The couple's initials + wedding date, printed on the
-                    envelope front in the accent (the palette guarantees the
-                    accent stands apart from the primary paper). */}
+                    envelope front in the chosen accent. */}
                 {(coupleInitials || envelopeDate) && (
                   <div
                     className="pointer-events-none absolute inset-x-0 bottom-[10%] flex flex-col items-center gap-1.5 text-center"

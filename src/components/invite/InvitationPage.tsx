@@ -7,7 +7,7 @@
  * exact same markup instead of a hand-written approximation.
  */
 import { useState } from "react";
-import { isValidHexColor } from "@/lib/invitation";
+import { canonicalHexColor } from "@/lib/color";
 import type { InvitationView } from "@/lib/invitation-public";
 import { mergeCustomTags } from "@/lib/guests";
 import { translate, type Locale } from "@/lib/i18n";
@@ -19,6 +19,7 @@ import type { GuestDraft } from "./guest-draft";
 const FALLBACK_PRIMARY = "#B76E79";
 const FALLBACK_ACCENT = "#F7E7CE";
 const FALLBACK_BACKGROUND = "#FCFAF6";
+const FALLBACK_TEXT = "#403B36";
 
 interface InvitationPageProps {
   view: InvitationView;
@@ -31,15 +32,15 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
 
   const t = (key: string) => translate(locale, key);
 
-  const primary = isValidHexColor(content.colors.primary)
-    ? content.colors.primary
-    : FALLBACK_PRIMARY;
-  const accent = isValidHexColor(content.colors.accent)
-    ? content.colors.accent
-    : FALLBACK_ACCENT;
-  const background = isValidHexColor(content.colors.background)
-    ? content.colors.background
-    : FALLBACK_BACKGROUND;
+  // Same canonicalization + fallbacks as InvitationSheet, so the envelope
+  // the guest sees first (wax, pocket print) wears exactly the colours
+  // the sheet — and therefore the template preview — uses.
+  const chosenColor = (value: string, fallback: string) =>
+    canonicalHexColor(value) ?? fallback;
+  const primary = chosenColor(content.colors.primary, FALLBACK_PRIMARY);
+  const accent = chosenColor(content.colors.accent, FALLBACK_ACCENT);
+  const background = chosenColor(content.colors.background, FALLBACK_BACKGROUND);
+  const textColor = chosenColor(content.colors.text, FALLBACK_TEXT);
 
   const coupleTitle =
     [content.titleA, content.titleB].filter(Boolean).join(" & ") ||
@@ -88,6 +89,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
       primary={primary}
       accent={accent}
       background={background}
+      text={textColor}
       coupleTitle={coupleTitle}
       cardDate={cardDate}
       envelopeDate={cardDate}
@@ -97,7 +99,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
         className="min-h-screen px-4 py-10 sm:px-6"
         style={{
           backgroundColor: background,
-          color: isValidHexColor(content.colors.text) ? content.colors.text : undefined,
+          color: textColor,
         }}
       >
         <div className="mx-auto w-full max-w-2xl">

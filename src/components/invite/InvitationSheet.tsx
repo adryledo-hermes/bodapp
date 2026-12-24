@@ -11,7 +11,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import {
-  isValidHexColor,
   isSectionVisible,
   type SectionKey,
 } from "@/lib/invitation";
@@ -21,7 +20,7 @@ import {
   type InvitationView,
 } from "@/lib/invitation-public";
 import { translate, type Locale } from "@/lib/i18n";
-import { mixHex, withAlpha } from "@/lib/color";
+import { canonicalHexColor, mixHex, withAlpha } from "@/lib/color";
 import {
   buildCalendarEvent,
   buildGoogleCalendarUrl,
@@ -73,20 +72,17 @@ export default function InvitationSheet({
     [locale]
   );
 
-  const primary = isValidHexColor(content.colors.primary)
-    ? content.colors.primary
-    : FALLBACK_PRIMARY;
-  const accent = isValidHexColor(content.colors.accent)
-    ? content.colors.accent
-    : FALLBACK_ACCENT;
+  // Every role is canonicalized ("#rrggbb") before use, so a stored
+  // accent in any spelling the picker accepts paints as chosen here —
+  // never as a default cream that reads as the background colour.
+  const chosenColor = (value: string, fallback: string) =>
+    canonicalHexColor(value) ?? fallback;
+  const primary = chosenColor(content.colors.primary, FALLBACK_PRIMARY);
+  const accent = chosenColor(content.colors.accent, FALLBACK_ACCENT);
   // The four colour roles: primary (buttons/header/envelope), accent (text
   // on the primary), background (the invitation), text (everything else).
-  const background = isValidHexColor(content.colors.background)
-    ? content.colors.background
-    : FALLBACK_BACKGROUND;
-  const mainText = isValidHexColor(content.colors.text)
-    ? content.colors.text
-    : FALLBACK_TEXT;
+  const background = chosenColor(content.colors.background, FALLBACK_BACKGROUND);
+  const mainText = chosenColor(content.colors.text, FALLBACK_TEXT);
   // Section cards sit a whisper deeper than the invitation background.
   const cardBg = mixHex(background, mainText, 0.94);
 

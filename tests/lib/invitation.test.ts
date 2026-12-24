@@ -75,6 +75,26 @@ describe("normalizeTemplateContent", () => {
     expect(norm.sections).toEqual(["Ceremonia", "Banquete"]);
   });
 
+  it("canonicalizes stored colour spellings so the accent paints as chosen", () => {
+    const norm = normalizeTemplateContent({
+      colors: {
+        primary: " 44546B ",
+        accent: "7C3746",
+        background: "#abc",
+        text: "#403b3680",
+      },
+    });
+    expect(norm.colors.primary).toBe("#44546b");
+    // No "#" must not fall back to the default cream accent (which reads
+    // as the background colour on the wax and accent text).
+    expect(norm.colors.accent).toBe("#7c3746");
+    expect(norm.colors.background).toBe("#aabbcc");
+    expect(norm.colors.text).toBe("#403b36");
+    // Unparseable values still fall back to the role defaults.
+    const bad = normalizeTemplateContent({ colors: { accent: "red" } });
+    expect(bad.colors.accent).toBe(DEFAULT_TEMPLATE.colors.accent);
+  });
+
   it("is safe for unknown input — non-string fields fall back to defaults", () => {
     const norm = normalizeTemplateContent({
       titleA: 42,
