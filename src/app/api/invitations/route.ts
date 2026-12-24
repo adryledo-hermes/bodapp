@@ -4,6 +4,35 @@ import { requireSession, tenantWhere } from "@/lib/auth-guard";
 import { z } from "zod";
 import { buildAcceptedPhones } from "@/lib/invitations";
 import { pickTemplate } from "@/lib/invitation-template-pick";
+import { publicPlateOf, type InviteeGuest } from "@/lib/invitation-public";
+
+/** Guest fields the panel preview needs, plated exactly like the invitaciones
+ *  page (`publicPlateOf` + phone): `fullName` on the plate IS the name shown
+ *  on the invitation (alias when filled, else nickname) — raw rows would put
+ *  the nickname back in the preview. */
+const GUEST_PLATE_SELECT = {
+  id: true,
+  fullName: true,
+  alias: true,
+  phone: true,
+  isChild: true,
+  allergies: true,
+  musicPrefs: true,
+  favoriteSong: true,
+  plusOneAllowed: true,
+  plusOneName: true,
+  rsvpStatus: true,
+  needsAccommodation: true,
+} as const;
+
+function plateGuests<T extends { phone: string | null }>(guests: T[]) {
+  // Duck-typed select: fields `publicPlateOf` never reads (paperInvitation,
+  // tableId, notes) are not selected — same as the invitaciones page.
+  return guests.map((g) => ({
+    ...publicPlateOf(g as unknown as InviteeGuest),
+    phone: g.phone,
+  }));
+}
 
 const createSchema = z.object({
   title: z.string().min(1, "Título requerido").max(120),
@@ -31,12 +60,17 @@ export async function GET() {
   const invitations = await prisma.invitation.findMany({
     where: tenantWhere(auth.session),
     include: {
-      guests: { select: { id: true, fullName: true, phone: true } },
+      guests: { select: GUEST_PLATE_SELECT },
       _count: { select: { otpCodes: true } },
     },
     orderBy: { createdAt: "desc" },
   });
-  return NextResponse.json({ invitations });
+  return NextResponse.json({
+    invitations: invitations.map((inv) => ({
+      ...inv,
+      guests: plateGuests(inv.guests),
+    })),
+  });
 }
 
 export async function POST(req: Request) {
@@ -102,10 +136,18 @@ export async function POST(req: Request) {
         // per-invitation edits are stored here.
         content: undefined,
       },
-      include: { guests: { select: { id: true, fullName: true, phone: true, plusOneAllowed: true, plusOneName: true } } },
+      include: { guests: { select: GUEST_PLATE_SELECT } },
     });
     return created;
   });
 
-  return NextResponse.json({ invitation }, { status: 201 });
+  return NextResponse.json(
+    {
+      invitation: {
+        ...invitation,
+        guests: plateGuests(invitation.guests),
+      },
+    },
+    { status: 201 }
+  );
 }

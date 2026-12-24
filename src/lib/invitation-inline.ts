@@ -13,6 +13,9 @@ export interface InvitationContent {
   schedule: string;
   directions: string;
   accommodation: string;
+  /** Line under the bank account; blank = the template's text (or the
+   *  localized default when the template's is also blank). */
+  bankHelp: string;
 }
 
 export function normalizeInvitationContent(raw: unknown): InvitationContent {
@@ -24,6 +27,7 @@ export function normalizeInvitationContent(raw: unknown): InvitationContent {
     date: text("date"), time: text("time"),
     dressCode: text("dressCode"), schedule: text("schedule"),
     directions: text("directions"), accommodation: text("accommodation"),
+    bankHelp: text("bankHelp"),
   };
 }
 
@@ -36,6 +40,7 @@ const TEMPLATE_FILL_KEYS = [
   "schedule",
   "directions",
   "accommodation",
+  "bankHelp",
 ] as const;
 
 /**
@@ -64,4 +69,5 @@ export const invitationContentSchema = z.object({
   time: z.string().max(100).optional(),
   dressCode: z.string().max(200).optional(), schedule: z.string().max(3000).optional(),
   directions: z.string().max(2000).optional(), accommodation: z.string().max(2000).optional(),
+  bankHelp: z.string().max(500).optional(),
 });

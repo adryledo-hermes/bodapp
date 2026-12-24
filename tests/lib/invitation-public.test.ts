@@ -120,4 +120,24 @@ describe("buildInvitationView", () => {
     expect(view.content.message).toBe("Personal");
     expect(view.inline.imageUrl).toBe("/own.jpg");
   });
+
+  it("bankHelp: the invitation override wins, blank follows the template", () => {
+    const tpl = { bankHelp: "Texto de la plantilla" };
+    const following = buildInvitationView({
+      wedding,
+      template: tpl,
+      invitation,
+      guests: [baseGuest],
+    });
+    expect(following.content.bankHelp).toBe("Texto de la plantilla");
+
+    const overridden = buildInvitationView({
+      wedding,
+      template: tpl,
+      invitation,
+      inline: { bankHelp: "Texto propio" },
+      guests: [baseGuest],
+    });
+    expect(overridden.content.bankHelp).toBe("Texto propio");
+  });
 });

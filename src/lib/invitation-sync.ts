@@ -12,6 +12,7 @@ export const INVITATION_TEXT_KEYS = [
   "schedule",
   "directions",
   "accommodation",
+  "bankHelp",
 ] as const;
 
 /** Copy of `raw` without the text override keys. Non-objects become {}. */

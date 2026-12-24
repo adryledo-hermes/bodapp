@@ -232,18 +232,21 @@ export default function InvitationsManager({
         setTemplateOf((prev) => ({ ...prev, [data.invitation.id]: createdTemplateId }));
       }
       setInvitations((prev) => [
-        { id: data.invitation.id, title: data.invitation.title, content: data.invitation.content, sent: false, templateId: createdTemplateId, templateContent: createdTpl, templateSections: createdTpl?.sections ?? [], templateMapUrl: createdTpl?.mapUrl ?? "", guests: data.invitation.guests.map((g: Record<string, unknown>) => ({
+        { id: data.invitation.id, title: data.invitation.title, content: data.invitation.content, sent: false, templateId: createdTemplateId, templateContent: createdTpl, templateSections: createdTpl?.sections ?? [], templateMapUrl: createdTpl?.mapUrl ?? "",        guests: data.invitation.guests.map((g: Record<string, unknown>) => ({
+          // The route returns plated guests: `fullName` is already the name
+          // shown on the invitation (name-in-invitation, else nickname).
           id: g.id as string,
           fullName: g.fullName as string,
           alias: (g.alias as string | null) ?? null,
           phone: (g.phone as string | null) ?? null,
-          isChild: false,
-          allergies: [] as string[],
-          musicPrefs: [] as string[],
-          plusOneAllowed: g.plusOneAllowed as boolean,
+          isChild: Boolean(g.isChild),
+          allergies: (g.allergies as string[]) ?? [],
+          musicPrefs: (g.musicPrefs as string[]) ?? [],
+          favoriteSong: (g.favoriteSong as string | null) ?? null,
+          plusOneAllowed: Boolean(g.plusOneAllowed),
           plusOneName: (g.plusOneName as string | null) ?? null,
-          rsvpStatus: "pending" as const,
-          needsAccommodation: null,
+          rsvpStatus: (g.rsvpStatus as "pending" | "confirmed" | "declined") ?? "pending",
+          needsAccommodation: (g.needsAccommodation as boolean | null) ?? null,
         })) },
         ...prev,
       ]);

@@ -106,6 +106,9 @@ export default function InvitationDetail({
       titleB: content.titleB || coupleNameB,
       venue,
       mapUrl: templateMapUrl,
+      // Bank-help line mirrors buildInvitationView: this invitation's
+      // override wins, blank falls back to the linked template's text.
+      bankHelp: content.bankHelp || normalizeTemplateContent(templateContent).bankHelp,
       imageUrl: content.imageUrl || normalizeTemplateContent(templateContent).imageUrl,
       colors: normalizeTemplateContent(templateContent).colors,
       sections: templateSections,
@@ -306,6 +309,19 @@ export default function InvitationDetail({
                 <textarea rows={3} className={`mt-1 ${inputClassName}`} value={content.directions} onChange={(e) => set("directions", e.target.value)} /></label>
               <label className="block text-sm font-medium text-slate-700">{t("tpl.accommodationLabel")}
                 <textarea rows={3} className={`mt-1 ${inputClassName}`} value={content.accommodation} onChange={(e) => set("accommodation", e.target.value)} /></label>
+            </div>
+
+            {/* Bank help (line under the bank account) */}
+            <div>
+              <p className="mb-1 text-sm font-medium text-slate-700">{t("tpl.bankHelpTextLabel")}</p>
+              <p className="mb-1 text-xs text-slate-500">{t("tpl.bankHelp")}</p>
+              <textarea
+                className={inputClassName}
+                rows={2}
+                value={content.bankHelp}
+                onChange={(e) => set("bankHelp", e.target.value)}
+                placeholder={normalizeTemplateContent(templateContent).bankHelp || t("inv.bankHelp")}
+              />
             </div>
 
             {/* Plus1 names per guest */}

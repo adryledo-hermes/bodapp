@@ -175,6 +175,9 @@ export function buildInvitationView(params: {
     schedule: inline.schedule || base.schedule,
     directions: inline.directions || base.directions,
     accommodation: inline.accommodation || base.accommodation,
+    // Per-invitation bank-help override wins; blank follows the template
+    // (which itself falls back to the localized default in the sheet).
+    bankHelp: inline.bankHelp || base.bankHelp,
   };
   const invitees = params.guests.map(publicPlateOf);
   return {

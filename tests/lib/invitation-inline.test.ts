@@ -27,6 +27,13 @@ describe("normalizeInvitationContent", () => {
     expect(c.directions).toBe("M-30");
     expect(c.accommodation).toBe("Hotel cercano");
   });
+
+  it("normalizes the bankHelp override", () => {
+    expect(normalizeInvitationContent({ bankHelp: "Aporta lo que puedas" }).bankHelp).toBe(
+      "Aporta lo que puedas"
+    );
+    expect(normalizeInvitationContent({ bankHelp: 42 }).bankHelp).toBe("");
+  });
 });
 
 describe("fillInvitationContentFromTemplate", () => {
@@ -36,6 +43,7 @@ describe("fillInvitationContentFromTemplate", () => {
     time: "13:00",
     dressCode: "Elegante",
     schedule: "16:00 · Ceremonia",
+    bankHelp: "Texto bajo la cuenta (plantilla)",
     titleA: "Nombre Plantilla",
     imageUrl: "/img-template.png",
   };
@@ -46,12 +54,18 @@ describe("fillInvitationContentFromTemplate", () => {
     expect(c.date).toBe("2026-09-12");
     expect(c.dressCode).toBe("Elegante");
     expect(c.schedule).toBe("16:00 · Ceremonia");
+    expect(c.bankHelp).toBe("Texto bajo la cuenta (plantilla)");
   });
 
   it("keeps the invitation's own overrides over the template", () => {
     const c = fillInvitationContentFromTemplate({ message: "El mío" }, template);
     expect(c.message).toBe("El mío");
     expect(c.date).toBe("2026-09-12");
+  });
+
+  it("keeps a custom bankHelp over the template's", () => {
+    const c = fillInvitationContentFromTemplate({ bankHelp: "El mío" }, template);
+    expect(c.bankHelp).toBe("El mío");
   });
 
   it("never fills names or image from the template", () => {
@@ -75,8 +89,15 @@ describe("invitationContentSchema", () => {
       schedule: "16:00 · Ceremonia",
       directions: "M-30",
       accommodation: "Hotel",
+      bankHelp: "Aporta lo que puedas",
     });
     expect(r.success).toBe(true);
+  });
+
+  it("rejects an over-long bankHelp", () => {
+    expect(
+      invitationContentSchema.safeParse({ bankHelp: "x".repeat(501) }).success
+    ).toBe(false);
   });
 
   it("rejects non-string content", () => {

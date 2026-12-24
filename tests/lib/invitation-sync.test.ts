@@ -57,4 +57,13 @@ describe("invitationTextDiffers", () => {
     expect(invitationTextDiffers({ imageUrl: "/x" }, TEMPLATE)).toBe(false);
     expect(invitationTextDiffers(null, TEMPLATE)).toBe(false);
   });
+
+  it("notices a bankHelp override diverging from the template (template edited after)", () => {
+    const inv = { bankHelp: "Texto antiguo bajo la cuenta" };
+    expect(invitationTextDiffers(inv, { bankHelp: "Texto nuevo de la plantilla" })).toBe(true);
+    expect(invitationTextDiffers(inv, { bankHelp: "Texto antiguo bajo la cuenta" })).toBe(false);
+    // "Use template text" strips it, so the invitation follows the template live.
+    expect(stripInvitationText(inv)).toEqual({});
+    expect(hasInvitationText(inv)).toBe(true);
+  });
 });
