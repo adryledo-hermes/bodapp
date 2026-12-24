@@ -9,10 +9,9 @@ import {
 import { DEFAULT_TEMPLATE, normalizeTemplateContent } from "@/lib/invitation";
 import { musicGenresOf } from "@/lib/music";
 import { translate, type Locale } from "@/lib/i18n";
-import { buildInvitationUrl } from "@/lib/qr";
 import type { InvitationView, PublicGuest } from "@/lib/invitation-public";
 import InvitationSheet from "@/components/invite/InvitationSheet";
-import { ensureInternational } from "@/lib/phone-prefix";
+import SendInvitationButton from "./SendInvitationButton";
 import { invitationHasPhone } from "@/lib/invitations";
 
 export interface InvitationDetailBase {
@@ -143,24 +142,6 @@ export default function InvitationDetail({
     }
   }
 
-  /** Build a wa.me deep link prefilling the message with the invitation link. */
-  function whatsappShareLink(): string | null {
-    const firstWithPhone = invitation.guests.find(
-      (g) => g.phone && g.phone.trim().length > 0
-    );
-    if (!firstWithPhone?.phone || !slug) return null;
-    const url = buildInvitationUrl({
-      baseUrl,
-      slug,
-      invitationId: invitation.id,
-    });
-    const text = t("invman.whatsappMessage", { url });
-    const e164 = ensureInternational(firstWithPhone.phone);
-    if (!e164) return null;
-    // wa.me expects just the digits (no leading "+").
-    return `https://wa.me/${encodeURIComponent(e164.replace(/^\+/, ""))}?text=${encodeURIComponent(text)}`;
-  }
-
   function set<K extends keyof InvitationContent>(key: K, value: InvitationContent[K]) {
     setContent((c) => ({ ...c, [key]: value }));
   }
@@ -169,6 +150,18 @@ export default function InvitationDetail({
     setGuestList((prev) =>
       prev.map((g) => (g.id === guestId ? { ...g, plusOneName: name || null } : g))
     );
+  }
+
+  /** Move a guest one step in the order their names print on the invitation. */
+  function moveGuest(guestId: string, dir: -1 | 1) {
+    setGuestList((prev) => {
+      const i = prev.findIndex((g) => g.id === guestId);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= prev.length) return prev;
+      const next = [...prev];
+      [next[i], next[j]] = [next[j], next[i]];
+      return next;
+    });
   }
 
   async function uploadImage(file: File) {
@@ -207,7 +200,10 @@ export default function InvitationDetail({
       const res = await fetch(`/api/invitations/${invitation.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(content),
+        body: JSON.stringify({
+          ...content,
+          guestOrder: guestList.map((g) => g.id),
+        }),
       });
       if (!res.ok) {
         setError(t("invman.errSave"));
@@ -324,6 +320,41 @@ export default function InvitationDetail({
               />
             </div>
 
+            {/* Guest order on the invitation */}
+            {guestList.length > 1 && (
+              <div>
+                <p className="mb-1 text-sm font-medium text-slate-700">{t("invman.guestOrderTitle")}</p>
+                <p className="mb-2 text-xs text-slate-500">{t("invman.guestOrderHint")}</p>
+                <ol className="space-y-1 rounded-xl border border-slate-200 p-3">
+                  {guestList.map((g, idx) => (
+                    <li key={g.id} className="flex items-center gap-2 text-sm">
+                      <span className="w-5 shrink-0 text-xs text-slate-400">{idx + 1}.</span>
+                      <span className="min-w-0 flex-1 truncate text-slate-700">{g.fullName}</span>
+                      {g.phone ? <span className="shrink-0 text-xs text-slate-400">{g.phone}</span> : null}
+                      <button
+                        type="button"
+                        onClick={() => moveGuest(g.id, -1)}
+                        disabled={idx === 0}
+                        aria-label={`${t("invman.moveUp")}: ${g.fullName}`}
+                        className="tap-min shrink-0 rounded-md border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        ↑ {t("invman.moveUp")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveGuest(g.id, 1)}
+                        disabled={idx === guestList.length - 1}
+                        aria-label={`${t("invman.moveDown")}: ${g.fullName}`}
+                        className="tap-min shrink-0 rounded-md border border-slate-300 px-2 py-0.5 text-xs text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        ↓ {t("invman.moveDown")}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
             {/* Plus1 names per guest */}
             {guestList.filter((g) => g.plusOneAllowed).length > 0 && (
               <div>
@@ -372,16 +403,17 @@ export default function InvitationDetail({
                     </p>
                   );
                 }
-                const wa = whatsappShareLink();
                 return (
-                  <a
-                    href={wa ?? qrUrl}
-                    target="_blank"
-                    rel="noopener"
-                    className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
-                  >
-                    {wa ? t("invman.sendInvitation") : t("invman.qr")}
-                  </a>
+                  <SendInvitationButton
+                    guests={invitation.guests}
+                    invitationId={invitation.id}
+                    slug={slug}
+                    baseUrl={baseUrl}
+                    locale={locale}
+                    fallbackHref={qrUrl}
+                    buttonClassName="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-700"
+                    label={slug ? t("invman.sendInvitation") : t("invman.qr")}
+                  />
                 );
               })()}
             </div>

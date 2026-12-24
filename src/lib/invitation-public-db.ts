@@ -7,6 +7,7 @@
 import { prisma } from "@/lib/db";
 import { findInvitationByToken } from "@/lib/otp-flow-db";
 import { pickTemplate } from "@/lib/invitation-template-pick";
+import { INVITATION_GUEST_ORDER } from "@/lib/invitations";
 import {
   buildInvitationView,
   type InvitationView,
@@ -69,6 +70,7 @@ export async function loadPublicInvitationView(
         ],
       },
       select: GUEST_SELECT,
+      orderBy: INVITATION_GUEST_ORDER,
     }),
   ]);
 

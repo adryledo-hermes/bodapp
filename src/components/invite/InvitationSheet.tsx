@@ -16,7 +16,10 @@ import {
   type SectionKey,
 } from "@/lib/invitation";
 import { ALLERGY_OPTIONS } from "@/lib/guests";
-import type { InvitationView } from "@/lib/invitation-public";
+import {
+  joinGuestNames,
+  type InvitationView,
+} from "@/lib/invitation-public";
 import { translate, type Locale } from "@/lib/i18n";
 import { mixHex, withAlpha } from "@/lib/color";
 import GuestCard from "./GuestCard";
@@ -281,7 +284,11 @@ export default function InvitationSheet({
         </h1>
         {invitees.length > 0 && (
           <p className="mt-5 text-xs uppercase tracking-[0.18em]" style={{ color: withAlpha(accent, 0.8) }}>
-            {t("inv.forLabel")} {invitees.map((g) => g.fullName).join(", ")}
+            {t("inv.forLabel")}{" "}
+            {joinGuestNames(
+              invitees.map((g) => g.fullName),
+              t("inv.and")
+            )}
           </p>
         )}
       </div>
