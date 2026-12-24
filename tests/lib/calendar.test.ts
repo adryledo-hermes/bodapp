@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   CALENDAR_EVENT_DURATION_HOURS,
   buildCalendarEvent,
+  buildGoogleCalendarUrl,
   buildIcsCalendarEvent,
+  buildOutlookCalendarUrl,
   calendarFilename,
   escapeIcsText,
   mapsSearchUrl,
@@ -117,6 +119,63 @@ describe("buildIcsCalendarEvent", () => {
       expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
     }
     expect(ics).toContain("\r\n ");
+  });
+});
+
+describe("hosted calendar template URLs", () => {
+  it("builds a Google Calendar TEMPLATE link with title, dates, details and location", () => {
+    const url = new URL(buildGoogleCalendarUrl(buildCalendarEvent(base)!));
+    expect(url.origin + url.pathname).toBe(
+      "https://calendar.google.com/calendar/render"
+    );
+    expect(url.searchParams.get("action")).toBe("TEMPLATE");
+    expect(url.searchParams.get("text")).toBe(base.title);
+    expect(url.searchParams.get("dates")).toBe("20260927T173000/20260927T233000");
+    expect(url.searchParams.get("location")).toBe(base.venue);
+    expect(url.searchParams.get("details")).toContain(base.url);
+    expect(url.searchParams.get("details")).toContain("Fecha: 27 de septiembre de 2026");
+  });
+
+  it("builds an Outlook compose deeplink with ISO local datetimes", () => {
+    const url = new URL(buildOutlookCalendarUrl(buildCalendarEvent(base)!));
+    expect(url.origin + url.pathname).toBe(
+      "https://outlook.live.com/calendar/0/deeplink/compose"
+    );
+    expect(url.searchParams.get("path")).toBe("/calendar/action/compose");
+    expect(url.searchParams.get("rru")).toBe("addevent");
+    expect(url.searchParams.get("subject")).toBe(base.title);
+    expect(url.searchParams.get("startdt")).toBe("2026-09-27T17:30:00");
+    expect(url.searchParams.get("enddt")).toBe("2026-09-27T23:30:00");
+    expect(url.searchParams.get("location")).toBe(base.venue);
+    expect(url.searchParams.get("body")).toContain(base.url);
+    expect(url.searchParams.has("allday")).toBe(false);
+  });
+
+  it("uses date-only ranges and allday=true for all-day events", () => {
+    const event = buildCalendarEvent({ ...base, time: "" })!;
+    const google = new URL(buildGoogleCalendarUrl(event));
+    expect(google.searchParams.get("dates")).toBe("20260927/20260928");
+    const outlook = new URL(buildOutlookCalendarUrl(event));
+    expect(outlook.searchParams.get("startdt")).toBe("2026-09-27T00:00:00");
+    expect(outlook.searchParams.get("enddt")).toBe("2026-09-28T00:00:00");
+    expect(outlook.searchParams.get("allday")).toBe("true");
+  });
+
+  it("omits empty details/location instead of sending blank params", () => {
+    const event = buildCalendarEvent({
+      title: "Boda",
+      date: "2026-09-27",
+      time: "12:00",
+      venue: "",
+      description: "",
+      url: "",
+    })!;
+    for (const built of [buildGoogleCalendarUrl(event), buildOutlookCalendarUrl(event)]) {
+      const url = new URL(built);
+      expect(url.searchParams.has("location")).toBe(false);
+      expect(url.searchParams.has("details")).toBe(false);
+      expect(url.searchParams.has("body")).toBe(false);
+    }
   });
 });
 

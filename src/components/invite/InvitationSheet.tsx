@@ -24,9 +24,12 @@ import { translate, type Locale } from "@/lib/i18n";
 import { mixHex, withAlpha } from "@/lib/color";
 import {
   buildCalendarEvent,
+  buildGoogleCalendarUrl,
   buildIcsCalendarEvent,
+  buildOutlookCalendarUrl,
   calendarFilename,
   mapsSearchUrl,
+  type CalendarEvent,
 } from "@/lib/calendar";
 import GuestCard from "./GuestCard";
 import { initDraft, type GuestDraft } from "./guest-draft";
@@ -94,6 +97,7 @@ export default function InvitationSheet({
   });
 
   const [expandedGuests, setExpandedGuests] = useState<Set<string>>(new Set());
+  const [showCalendarOptions, setShowCalendarOptions] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [message, setMessage] = useState<{
@@ -167,12 +171,26 @@ export default function InvitationSheet({
     });
   })();
 
-  function handleSaveTheDate() {
-    if (!calendarEvent) return;
-    const event = {
+  // The invitation URL is only known in the browser, so every calendar
+  // destination is materialized at click time from this one helper.
+  function eventForCalendar(): CalendarEvent | null {
+    if (!calendarEvent) return null;
+    return {
       ...calendarEvent,
       url: onSubmit && typeof window !== "undefined" ? window.location.href : "",
     };
+  }
+
+  function openCalendarProvider(buildUrl: (event: CalendarEvent) => string) {
+    const event = eventForCalendar();
+    if (!event) return;
+    window.open(buildUrl(event), "_blank", "noopener,noreferrer");
+  }
+
+  function handleDownloadCalendarFile() {
+    const event = eventForCalendar();
+    if (!event) return;
+    setShowCalendarOptions(false);
     const blob = new Blob([buildIcsCalendarEvent(event)], {
       type: "text/calendar;charset=utf-8",
     });
@@ -331,6 +349,14 @@ export default function InvitationSheet({
       </div>
     ) : null;
 
+  const calendarOptionClassName =
+    "inline-flex min-h-11 items-center justify-center rounded-full border px-4 py-2 text-sm font-semibold shadow-sm transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2";
+  const calendarOptionStyle = {
+    backgroundColor: cardBg,
+    color: mainText,
+    borderColor: `${primary}55`,
+  };
+
   return (
     <div
       className="overflow-hidden rounded-[2rem] border border-[#D8D1C7] shadow-[0_18px_60px_rgba(93,79,63,0.12)]"
@@ -392,14 +418,60 @@ export default function InvitationSheet({
                 </div>
               </div>
               {calendarEvent && (
-                <button
-                  type="button"
-                  onClick={handleSaveTheDate}
-                  className="mt-5 inline-flex min-h-11 items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold shadow-sm transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
-                  style={{ backgroundColor: primary, color: accent }}
-                >
-                  📅 {t("inv.saveTheDate")}
-                </button>
+                <div className="mt-5 flex flex-col items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowCalendarOptions((prev) => !prev)}
+                    aria-expanded={showCalendarOptions}
+                    aria-controls="save-the-date-options"
+                    className="inline-flex min-h-11 items-center justify-center rounded-full px-5 py-2.5 text-sm font-semibold shadow-sm transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                    style={{ backgroundColor: primary, color: accent }}
+                  >
+                    📅 {t("inv.saveTheDate")}{" "}
+                    <span aria-hidden="true">{showCalendarOptions ? "▴" : "▾"}</span>
+                  </button>
+                  {showCalendarOptions && (
+                    <div
+                      id="save-the-date-options"
+                      role="group"
+                      aria-label={t("inv.saveTheDate")}
+                      className="flex flex-wrap items-center justify-center gap-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openCalendarProvider(buildGoogleCalendarUrl)}
+                        className={calendarOptionClassName}
+                        style={calendarOptionStyle}
+                      >
+                        {t("inv.calendarGoogle")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openCalendarProvider(buildOutlookCalendarUrl)}
+                        className={calendarOptionClassName}
+                        style={calendarOptionStyle}
+                      >
+                        {t("inv.calendarOutlook")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadCalendarFile}
+                        className={calendarOptionClassName}
+                        style={calendarOptionStyle}
+                      >
+                        {t("inv.calendarApple")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadCalendarFile}
+                        className={calendarOptionClassName}
+                        style={calendarOptionStyle}
+                      >
+                        {t("inv.calendarDownloadIcs")}
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
             </section>
           ) : null

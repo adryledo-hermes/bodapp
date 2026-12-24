@@ -33,8 +33,24 @@ describe("Save the date button on the invitation sheet", () => {
     }
   });
 
-  it("downloads a text/calendar .ics when clicked", () => {
-    expect(sheet).toContain("onClick={handleSaveTheDate}");
+  it("opens a calendar picker instead of downloading .ics directly", () => {
+    // The main button only discloses the destinations...
+    expect(sheet).toContain("aria-expanded={showCalendarOptions}");
+    expect(sheet).toContain('aria-controls="save-the-date-options"');
+    expect(sheet).toContain('id="save-the-date-options"');
+    expect(sheet).toContain("setShowCalendarOptions((prev) => !prev)");
+    // ...Google and Outlook create the event in the guest's chosen calendar,
+    expect(sheet).toContain("openCalendarProvider(buildGoogleCalendarUrl)");
+    expect(sheet).toContain("openCalendarProvider(buildOutlookCalendarUrl)");
+    expect(sheet).toContain('t("inv.calendarGoogle")');
+    expect(sheet).toContain('t("inv.calendarOutlook")');
+    // while Apple and the plain download remain .ics options.
+    expect(sheet).toContain('t("inv.calendarApple")');
+    expect(sheet).toContain('t("inv.calendarDownloadIcs")');
+  });
+
+  it("downloads a text/calendar .ics for the Apple/fallback options", () => {
+    expect(sheet).toContain("onClick={handleDownloadCalendarFile}");
     expect(sheet).toContain("buildIcsCalendarEvent(event)");
     expect(sheet).toContain('type: "text/calendar;charset=utf-8"');
     expect(sheet).toContain("calendarFilename(event)");
