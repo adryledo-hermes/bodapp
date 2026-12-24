@@ -1,10 +1,11 @@
 /**
  * Pure helpers for the invitation's "Save the date" action.
  *
- * The result is a standard iCalendar (.ics) payload: browsers and phones
- * recognize it as a calendar event and offer to add it to the guest's own
- * calendar (Apple Calendar, Google Calendar, Outlook, ...). No React,
- * Next or Prisma imports here so the formatting is unit-testable.
+ * One built event is serialized three ways: Google Calendar and Outlook
+ * "create event" template links (the guest confirms inside their chosen
+ * calendar), and a standard iCalendar (.ics) payload for Apple Calendar
+ * and as the universal fallback when no hosted calendar is wanted. No
+ * React, Next or Prisma imports here so the formatting is unit-testable.
  */
 
 export interface CalendarEventInput {
@@ -205,4 +206,45 @@ export function mapsSearchUrl(venue: string): string {
   return place
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`
     : "";
+}
+
+function eventDetails(event: CalendarEvent): string {
+  return [event.description, event.url].filter(Boolean).join("\n\n");
+}
+
+/** Google Calendar template URL: opens Google's event form pre-filled. */
+export function buildGoogleCalendarUrl(event: CalendarEvent): string {
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: event.title,
+    dates: `${event.start}/${event.end}`,
+  });
+  const details = eventDetails(event);
+  if (details) params.set("details", details);
+  if (event.venue) params.set("location", event.venue);
+  return `https://calendar.google.com/calendar/render?${params.toString()}`;
+}
+
+/** Basic iCalendar stamp (`YYYYMMDD` / `YYYYMMDDTHHMMSS`) → local ISO datetime. */
+function toIsoLocal(stamp: string): string {
+  if (stamp.length === 8) {
+    return `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}T00:00:00`;
+  }
+  return `${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}T${stamp.slice(9, 11)}:${stamp.slice(11, 13)}:${stamp.slice(13, 15)}`;
+}
+
+/** Outlook.com compose deeplink: opens Outlook's event form pre-filled. */
+export function buildOutlookCalendarUrl(event: CalendarEvent): string {
+  const params = new URLSearchParams({
+    path: "/calendar/action/compose",
+    rru: "addevent",
+    subject: event.title,
+    startdt: toIsoLocal(event.start),
+    enddt: toIsoLocal(event.end),
+  });
+  if (event.allDay) params.set("allday", "true");
+  const details = eventDetails(event);
+  if (details) params.set("body", details);
+  if (event.venue) params.set("location", event.venue);
+  return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;
 }
