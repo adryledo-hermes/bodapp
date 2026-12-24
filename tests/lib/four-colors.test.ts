@@ -26,6 +26,10 @@ describe("invitation four colour roles", () => {
   it("paints the invitation background and main text from their roles", () => {
     expect(sheet).toContain("backgroundColor: background, color: mainText");
     expect(page).toContain("backgroundColor: background");
+    // Empty stored colours count as missing in both renderers, so neither
+    // silently inherits the surrounding page/panel colours instead.
+    expect(sheet).toContain("value && isValidHexColor(value)");
+    expect(page).toContain("value && isValidHexColor(value)");
     // No fixed slate/hex text colours left to override the role.
     expect(sheet).not.toContain("text-[#5D554D]");
     expect(sheet).not.toContain("text-[#403B36]");

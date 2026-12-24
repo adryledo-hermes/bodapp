@@ -239,8 +239,8 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 export interface EnvelopePalette {
-  /** Envelope body / pocket front — the template primary itself, nudged
-   *  only as far as needed so the accent wax/initials stay legible on it. */
+  /** Envelope body / pocket front — the template primary itself, verbatim:
+   *  the couple's chosen colour wins over any legibility nudge. */
   paper: string;
   /** Pocket lower gradient stop (a touch deeper than paper). */
   paperDeep: string;
@@ -252,7 +252,8 @@ export interface EnvelopePalette {
   liner: string;
   /** The invitation card that rises out of the pocket — near-accent paper. */
   card: string;
-  /** Page backdrop behind the envelope — a light tint of the accent. */
+  /** Page backdrop behind the envelope — the template background itself
+   *  when supplied, else a light tint of the accent. */
   backdrop: string;
   /** Fold/edge shading tint, used at low opacity. */
   edge: string;
@@ -260,7 +261,8 @@ export interface EnvelopePalette {
   wax: string;
   waxLight: string;
   waxDark: string;
-  /** Heading ink: primary driven to readable contrast against the backdrop. */
+  /** Heading ink: the template text colour when supplied, else primary
+   *  driven to readable contrast against the backdrop. */
   ink: string;
 }
 
@@ -290,55 +292,50 @@ function deepenForContrast(hex: string, background: string, target: number): str
   return out;
 }
 
-/** Lighten `hex` step by step until it contrasts with `background`. */
-function lightenForContrast(hex: string, background: string, target: number): string {
-  let out = hex;
-  for (let i = 0; i < 16 && contrastRatio(out, background) < target; i++) {
-    const next = scaleHsv(out, 1.18);
-    if (next === out) break;
-    out = next;
-  }
-  return out;
-}
-
 /**
- * The full envelope palette for a template's primary/accent pair. The
- * envelope IS the primary; the wax (and the initials + date printed on
- * the pocket) ARE the accent. Legibility is bought by nudging the paper
- * away from the accent — never by altering the accent — deepening it
- * when the accent is the lighter colour and lightening it when the
- * accent is darker. The liner/back/card lean on the primary/accent mix.
+ * The full envelope palette for a template's colours. The envelope IS the
+ * primary and the wax (and the initials + date printed on the pocket) ARE
+ * the accent — verbatim, never nudged: the preview shows these exact roles
+ * (header/buttons), so the real envelope must wear the same colours the
+ * couple chose. When the template's background/text roles are supplied,
+ * they are used verbatim for the backdrop and the heading ink too; the
+ * two-argument form keeps the derived accent-tint backdrop and
+ * contrast-driven ink for legacy callers. The liner/back/card lean on the
+ * primary/accent mix.
  */
 export function envelopePaletteFor(
   primaryInput: string,
-  accentInput: string
+  accentInput: string,
+  backgroundInput?: string | null,
+  textInput?: string | null
 ): EnvelopePalette {
   const primary = normalizeHex(primaryInput) ?? FALLBACK_PRIMARY_HEX;
   const accent = normalizeHex(accentInput) ?? FALLBACK_ACCENT_HEX;
+  const chosenBackground = normalizeHex(backgroundInput ?? "");
+  const chosenText = normalizeHex(textInput ?? "");
 
-  const paper =
-    contrastRatio(primary, accent) >= 2.7
-      ? primary
-      : relativeLuminance(accent) >= relativeLuminance(primary)
-        ? deepenForContrast(primary, accent, 2.7)
-        : lightenForContrast(primary, accent, 2.7);
-  const backdrop = mixHex(accent, "#ffffff", 0.3);
+  const paper = primary;
+  const backdrop = chosenBackground ?? mixHex(accent, "#ffffff", 0.3);
 
   // Wax: the accent verbatim — its light/dark relief shades mix toward
   // white/black so they stay ordered even for near-white/black accents.
   const wax = accent;
 
-  // Heading ink: readable against the backdrop — deepen first, and if the
-  // backdrop itself is dark, lighten instead.
-  let ink = deepenForContrast(primary, backdrop, 4.5);
-  if (contrastRatio(ink, backdrop) < 4.5) {
-    let light = mixHex(primary, "#ffffff", 0.25);
-    for (let i = 0; i < 12 && contrastRatio(light, backdrop) < 4.5; i++) {
-      const next = scaleHsv(light, 1.18);
-      if (next === light) break;
-      light = next;
+  // Heading ink: the chosen text colour verbatim when supplied; otherwise
+  // readable against the backdrop — deepen first, and if the backdrop
+  // itself is dark, lighten instead.
+  let ink = chosenText ?? primary;
+  if (!chosenText) {
+    ink = deepenForContrast(primary, backdrop, 4.5);
+    if (contrastRatio(ink, backdrop) < 4.5) {
+      let light = mixHex(primary, "#ffffff", 0.25);
+      for (let i = 0; i < 12 && contrastRatio(light, backdrop) < 4.5; i++) {
+        const next = scaleHsv(light, 1.18);
+        if (next === light) break;
+        light = next;
+      }
+      if (contrastRatio(light, backdrop) > contrastRatio(ink, backdrop)) ink = light;
     }
-    if (contrastRatio(light, backdrop) > contrastRatio(ink, backdrop)) ink = light;
   }
 
   return {

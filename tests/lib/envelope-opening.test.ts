@@ -105,7 +105,7 @@ describe("envelope opening: template colour integration & realistic textures", (
   const page = src("components/invite/InvitationPage.tsx");
 
   it("derives every envelope colour from the template palette", () => {
-    expect(intro).toContain("envelopePaletteFor(primary, accent)");
+    expect(intro).toContain("envelopePaletteFor(primary, accent, background, text)");
     expect(intro).toContain("palette.paper");
     expect(intro).toContain("palette.flap");
     expect(intro).toContain("palette.liner");
@@ -117,6 +117,7 @@ describe("envelope opening: template colour integration & realistic textures", (
     expect(page).toContain("primary={primary}");
     expect(page).toContain("accent={accent}");
     expect(page).toContain("background={background}");
+    expect(page).toContain("text={textColor}");
     expect(page).toContain("content.colors.primary");
     expect(page).toContain("content.colors.accent");
     expect(page).toContain("<InvitationSheet");

@@ -19,6 +19,7 @@ import type { GuestDraft } from "./guest-draft";
 const FALLBACK_PRIMARY = "#B76E79";
 const FALLBACK_ACCENT = "#F7E7CE";
 const FALLBACK_BACKGROUND = "#FCFAF6";
+const FALLBACK_TEXT = "#403B36";
 
 interface InvitationPageProps {
   view: InvitationView;
@@ -31,15 +32,17 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
 
   const t = (key: string) => translate(locale, key);
 
-  const primary = isValidHexColor(content.colors.primary)
-    ? content.colors.primary
-    : FALLBACK_PRIMARY;
-  const accent = isValidHexColor(content.colors.accent)
-    ? content.colors.accent
-    : FALLBACK_ACCENT;
-  const background = isValidHexColor(content.colors.background)
-    ? content.colors.background
-    : FALLBACK_BACKGROUND;
+  // Same validation + fallbacks as InvitationSheet, so the envelope the
+  // guest sees first wears exactly the colours the sheet (and therefore
+  // the template preview) uses. Empty stored values count as missing:
+  // `isValidHexColor("")` is true, but an empty style would silently fall
+  // back to inherited page colours instead of the role colour.
+  const chosenColor = (value: string, fallback: string) =>
+    value && isValidHexColor(value) ? value : fallback;
+  const primary = chosenColor(content.colors.primary, FALLBACK_PRIMARY);
+  const accent = chosenColor(content.colors.accent, FALLBACK_ACCENT);
+  const background = chosenColor(content.colors.background, FALLBACK_BACKGROUND);
+  const textColor = chosenColor(content.colors.text, FALLBACK_TEXT);
 
   const coupleTitle =
     [content.titleA, content.titleB].filter(Boolean).join(" & ") ||
@@ -88,6 +91,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
       primary={primary}
       accent={accent}
       background={background}
+      text={textColor}
       coupleTitle={coupleTitle}
       cardDate={cardDate}
       envelopeDate={cardDate}
@@ -97,7 +101,7 @@ export default function InvitationPage({ view, locale }: InvitationPageProps) {
         className="min-h-screen px-4 py-10 sm:px-6"
         style={{
           backgroundColor: background,
-          color: isValidHexColor(content.colors.text) ? content.colors.text : undefined,
+          color: textColor,
         }}
       >
         <div className="mx-auto w-full max-w-2xl">

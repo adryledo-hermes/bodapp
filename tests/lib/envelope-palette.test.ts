@@ -9,12 +9,12 @@ import {
 } from "@/lib/color";
 
 /**
- * The envelope must inherit the ACTIVE TEMPLATE's two leading colours:
+ * The envelope must inherit the ACTIVE TEMPLATE's colours verbatim:
  * the envelope IS the primary, the wax (and the initials + date printed
- * on it) ARE the accent, and the accent must still separate from the
- * paper (≥ 2.7) — bought by nudging the paper, never the accent — while
- * the heading ink stays readable on the backdrop, for muted, saturated,
- * very light and very dark pairs alike.
+ * on it) ARE the accent, the backdrop is the chosen background and the
+ * heading ink is the chosen text colour — the same roles the template
+ * preview paints, never nudged for contrast. The derived backdrop/ink
+ * behaviour remains only for legacy two-argument callers.
  */
 describe("envelopePaletteFor", () => {
   const cases: Array<[string, string]> = [
@@ -35,11 +35,11 @@ describe("envelopePaletteFor", () => {
     }
   });
 
-  it("makes the wax the accent itself, visibly separated from the paper (contrast ≥ 2.7)", () => {
+  it("makes the paper the primary itself and the wax the accent itself, verbatim", () => {
     for (const [primary, accent] of cases) {
       const p = envelopePaletteFor(primary, accent);
+      expect(p.paper, `${primary}/${accent}`).toBe(normalizeHex(primary));
       expect(p.wax, `${primary}/${accent}`).toBe(normalizeHex(accent));
-      expect(contrastRatio(p.wax, p.paper), `${primary}/${accent}`).toBeGreaterThanOrEqual(2.7);
       expect(relativeLuminance(p.waxLight)).toBeGreaterThan(relativeLuminance(p.wax));
       expect(relativeLuminance(p.waxDark)).toBeLessThan(relativeLuminance(p.wax));
     }
@@ -52,16 +52,30 @@ describe("envelopePaletteFor", () => {
     }
   });
 
-  it("uses the primary as the envelope colour, nudging the paper only for legibility", () => {
+  it("uses the primary verbatim as the envelope colour, even for low-contrast pairs", () => {
     // Rose/cream already contrast, so the paper IS the primary verbatim.
     const p = envelopePaletteFor("#B76E79", "#F7E7CE");
     expect(p.paper).toBe("#b76e79");
     expect(relativeLuminance(p.paperDeep)).toBeLessThan(relativeLuminance(p.paper));
     expect(relativeLuminance(p.flap)).toBeGreaterThan(relativeLuminance(p.paper));
-    // A near-white primary on a near-white accent must move (paper only).
+    // A near-white primary on a near-white accent stays exactly as chosen:
+    // the couple's colours win over the old contrast nudge.
     const blush = envelopePaletteFor("#E7C8BC", "#FBF3EC");
-    expect(blush.paper).not.toBe("#e7c8bc");
+    expect(blush.paper).toBe("#e7c8bc");
     expect(blush.wax).toBe("#fbf3ec");
+  });
+
+  it("uses the supplied background and text verbatim for backdrop and ink", () => {
+    const p = envelopePaletteFor("#7D8471", "#F3EFE8", "#22301F", "#EDE7DA");
+    expect(p.backdrop).toBe("#22301f");
+    expect(p.ink).toBe("#ede7da");
+    expect(p.paper).toBe("#7d8471");
+    expect(p.wax).toBe("#f3efe8");
+    // Invalid supplied values fall back to the derived backdrop/ink.
+    const derived = envelopePaletteFor("#7D8471", "#F3EFE8", "nope", "");
+    const legacy = envelopePaletteFor("#7D8471", "#F3EFE8");
+    expect(derived.backdrop).toBe(legacy.backdrop);
+    expect(derived.ink).toBe(legacy.ink);
   });
 
   it("changes when the template changes (no fixed palette)", () => {

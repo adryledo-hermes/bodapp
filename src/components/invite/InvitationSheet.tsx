@@ -73,20 +73,17 @@ export default function InvitationSheet({
     [locale]
   );
 
-  const primary = isValidHexColor(content.colors.primary)
-    ? content.colors.primary
-    : FALLBACK_PRIMARY;
-  const accent = isValidHexColor(content.colors.accent)
-    ? content.colors.accent
-    : FALLBACK_ACCENT;
+  // Empty stored values count as missing (`isValidHexColor("")` is true,
+  // but an empty style would silently inherit surrounding colours), so
+  // every role falls back the same way in the previews and the real page.
+  const chosenColor = (value: string, fallback: string) =>
+    value && isValidHexColor(value) ? value : fallback;
+  const primary = chosenColor(content.colors.primary, FALLBACK_PRIMARY);
+  const accent = chosenColor(content.colors.accent, FALLBACK_ACCENT);
   // The four colour roles: primary (buttons/header/envelope), accent (text
   // on the primary), background (the invitation), text (everything else).
-  const background = isValidHexColor(content.colors.background)
-    ? content.colors.background
-    : FALLBACK_BACKGROUND;
-  const mainText = isValidHexColor(content.colors.text)
-    ? content.colors.text
-    : FALLBACK_TEXT;
+  const background = chosenColor(content.colors.background, FALLBACK_BACKGROUND);
+  const mainText = chosenColor(content.colors.text, FALLBACK_TEXT);
   // Section cards sit a whisper deeper than the invitation background.
   const cardBg = mixHex(background, mainText, 0.94);
 
